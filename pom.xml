@@ -27,6 +27,14 @@
         <core.version>1.0.0</core.version>
         <revision>1.0.0</revision>
         <java.version>17</java.version>
+        <testcontainers.version>1.20.4</testcontainers.version>
+        <!--
+          Pin the Docker Engine API version the Testcontainers docker-java client requests.
+          Very new Docker daemons (e.g. Docker Desktop with Engine API >= 1.51) reject the
+          docker-java default with "client version is too old"; 1.43 is supported by any
+          modern daemon. Override with -Dtestcontainers.docker.api.version=<ver> if needed.
+        -->
+        <testcontainers.docker.api.version>1.43</testcontainers.docker.api.version>
     </properties>
 
     <dependencyManagement>
@@ -52,6 +60,28 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>-Dapi.version=${testcontainers.docker.api.version}</argLine>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <configuration>
+                    <argLine>-Dapi.version=${testcontainers.docker.api.version}</argLine>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>flatten-maven-plugin</artifactId>
