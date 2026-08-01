@@ -1,0 +1,77 @@
+package com.appsdeveloperblog.payments.service;
+
+import com.appsdeveloperblog.core.dto.Payment;
+import com.appsdeveloperblog.core.exceptions.CreditCardProcessorUnavailableException;
+import com.appsdeveloperblog.payments.dao.jpa.entity.PaymentEntity;
+import com.appsdeveloperblog.payments.dao.jpa.repository.PaymentRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class PaymentServiceImplTest {
+
+    @Mock
+    private PaymentRepository paymentRepository;
+
+    @Mock
+    private CreditCardProcessorRemoteService ccpRemoteService;
+
+    private PaymentServiceImpl paymentService;
+
+    @BeforeEach
+    void setUp() {
+        paymentService = new PaymentServiceImpl(paymentRepository, ccpRemoteService);
+    }
+
+    @Test
+    void process_chargesTotalPriceAndPersistsPaymentWithGeneratedId() {
+        UUID orderId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        Payment payment = new Payment(orderId, productId, new BigDecimal("29.99"), 3);
+        when(paymentRepository.save(any(PaymentEntity.class))).thenAnswer(invocation -> {
+            PaymentEntity entity = invocation.getArgument(0);
+            entity.setId(UUID.randomUUID());
+            return entity;
+        });
+
+        Payment processed = paymentService.process(payment);
+
+        ArgumentCaptor<BigDecimal> amountCaptor = ArgumentCaptor.forClass(BigDecimal.class);
+        verify(ccpRemoteService).process(eq(new BigInteger(PaymentServiceImpl.SAMPLE_CREDIT_CARD_NUMBER)), amountCaptor.capture());
+        assertThat(amountCaptor.getValue()).isEqualByComparingTo(new BigDecimal("89.97"));
+
+        assertThat(processed.getId()).isNotNull();
+        assertThat(processed.getOrderId()).isEqualTo(orderId);
+        assertThat(processed.getProductId()).isEqualTo(productId);
+        assertThat(processed.getProductQuantity()).isEqualTo(3);
+    }
+
+    @Test
+    void process_propagatesExceptionAndNeverPersists_whenCardProcessorIsUnavailable() {
+        Payment payment = new Payment(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("10.00"), 1);
+        doThrow(new CreditCardProcessorUnavailableException(new RuntimeException("down")))
+                .when(ccpRemoteService).process(any(BigInteger.class), any(BigDecimal.class));
+
+        assertThatThrownBy(() -> paymentService.process(payment))
+                .isInstanceOf(CreditCardProcessorUnavailableException.class);
+
+        verify(paymentRepository, never()).save(any());
+    }
+}
