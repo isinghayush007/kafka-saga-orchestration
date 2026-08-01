@@ -8,32 +8,22 @@ spring:
 
   kafka:
     bootstrap-servers:
-      - localhost:9091
       - localhost:9092
-      - localhost:9093
+      - localhost:9094
+      - localhost:9096
 
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
       acks: all
+      transaction-id-prefix: orders-tx-
 
       properties:
-        delivery:
-          timeout:
-            ms: 120000
-        linger:
-          ms: 0
-        request:
-          timeout:
-            ms: 30000
-        max:
-          in:
-            flight:
-              requests:
-                per:
-                  connection: 5
-        enable:
-          idempotence: true
+        delivery.timeout.ms: 120000
+        linger.ms: 0
+        request.timeout.ms: 30000
+        max.in.flight.requests.per.connection: 5
+        enable.idempotence: true
 
     consumer:
       group-id: orders-ms
@@ -41,6 +31,7 @@ spring:
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
       properties:
         spring.json.trusted.packages: com.appsdeveloperblog.core.*
+        isolation.level: read_committed
 
 orders.events.topic.name: orders-events
 orders.commands.topic.name: orders-commands

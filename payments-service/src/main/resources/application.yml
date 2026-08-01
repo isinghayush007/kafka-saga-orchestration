@@ -11,14 +11,15 @@ spring:
       auto-create: false
 
     bootstrap-servers:
-      - localhost:9091
       - localhost:9092
-      - localhost:9093
+      - localhost:9094
+      - localhost:9096
 
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
       acks: all
+      transaction-id-prefix: payments-tx-
 
       properties:
         delivery.timeout.ms: 120000
@@ -36,6 +37,7 @@ spring:
       properties:
         spring.json.trusted.packages: com.appsdeveloperblog.core.*
         allow.auto.create.topics: false
+        isolation.level: read_committed
 
 remote:
   ccp:
