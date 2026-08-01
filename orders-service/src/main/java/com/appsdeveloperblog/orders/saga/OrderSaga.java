@@ -95,4 +95,11 @@ public class OrderSaga {
         kafkaTemplate.send(ordersCommandsTopicName, rejectOrderCommand);
         orderHistoryService.add(productReservationCancelledEvent.getOrderId(), OrderStatus.REJECTED);
     }
+
+    @KafkaHandler
+    public void handleEvent(@Payload ProductReservationFailedEvent productReservationFailedEvent) {
+        RejectOrderCommand rejectOrderCommand = new RejectOrderCommand(productReservationFailedEvent.getOrderId());
+        kafkaTemplate.send(ordersCommandsTopicName, rejectOrderCommand);
+        orderHistoryService.add(productReservationFailedEvent.getOrderId(), OrderStatus.REJECTED);
+    }
 }
