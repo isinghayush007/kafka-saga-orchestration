@@ -40,7 +40,8 @@ public class ProductCommandsHandler {
     public void handleCommand(@Payload ReserveProductCommand command) {
         try {
             Product desiredProduct = new Product(command.getProductId(), command.getProductQuantity());
-            Product reservedProduct = productService.reserve(desiredProduct, command.getOrderId());
+            // ponytail: Kafka listener is still imperative; a reactive consumer will remove this bridge.
+            Product reservedProduct = productService.reserve(desiredProduct, command.getOrderId()).block();
             ProductReservedEvent productReservedEvent = new ProductReservedEvent(
                     command.getOrderId(),
                     command.getProductId(),
@@ -64,7 +65,8 @@ public class ProductCommandsHandler {
     @KafkaHandler
     public void handleCommand(@Payload CancelProductReservationCommand command) {
         Product productToCancel = new Product(command.getProductId(), command.getProductQuantity());
-        productService.cancelReservation(productToCancel, command.getOrderId());
+        // ponytail: Kafka listener is still imperative; a reactive consumer will remove this bridge.
+        productService.cancelReservation(productToCancel, command.getOrderId()).block();
 
         ProductReservationCancelledEvent productReservationCancelledEvent = new ProductReservationCancelledEvent(
                 command.getProductId(),
