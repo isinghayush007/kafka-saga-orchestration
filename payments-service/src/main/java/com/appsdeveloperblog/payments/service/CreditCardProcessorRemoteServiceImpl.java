@@ -5,6 +5,7 @@ import com.appsdeveloperblog.core.exceptions.CreditCardProcessorUnavailableExcep
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
 import java.math.BigDecimal;
@@ -28,6 +29,10 @@ public class CreditCardProcessorRemoteServiceImpl implements CreditCardProcessor
                 .retrieve()
                 .toBodilessEntity()
                 .then()
+                .onErrorResume(WebClientResponseException.class, response ->
+                        response.getStatusCode().is5xxServerError() || response.getStatusCode().value() == 429
+                                ? Mono.error(new CreditCardProcessorUnavailableException(response))
+                                : Mono.error(response))
                 .onErrorMap(WebClientRequestException.class, CreditCardProcessorUnavailableException::new);
     }
 }
