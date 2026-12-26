@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -45,6 +46,7 @@ class PaymentServiceImplTest {
         UUID orderId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         Payment payment = new Payment(orderId, productId, new BigDecimal("29.99"), 3);
+        when(paymentRepository.findByOrderId(orderId)).thenReturn(Mono.empty());
         when(ccpRemoteService.process(any(BigInteger.class), any(BigDecimal.class))).thenReturn(Mono.empty());
         when(paymentRepository.save(any(PaymentEntity.class)))
                 .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
@@ -75,7 +77,9 @@ class PaymentServiceImplTest {
 
     @Test
     void process_propagatesExceptionAndNeverPersists_whenCardProcessorIsUnavailable() {
-        Payment payment = new Payment(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("10.00"), 1);
+        UUID orderId = UUID.randomUUID();
+        Payment payment = new Payment(orderId, UUID.randomUUID(), new BigDecimal("10.00"), 1);
+        when(paymentRepository.findByOrderId(orderId)).thenReturn(Mono.empty());
         when(ccpRemoteService.process(any(BigInteger.class), any(BigDecimal.class)))
                 .thenReturn(Mono.error(new CreditCardProcessorUnavailableException(new RuntimeException("down"))));
 
@@ -83,6 +87,31 @@ class PaymentServiceImplTest {
                 .expectError(CreditCardProcessorUnavailableException.class)
                 .verify();
 
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    void process_returnsExistingPaymentWithoutCharging_whenOrderWasAlreadyPaid() {
+        UUID orderId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        UUID paymentId = UUID.randomUUID();
+        PaymentEntity existing = new PaymentEntity();
+        existing.setId(paymentId);
+        existing.setOrderId(orderId);
+        existing.setProductId(productId);
+        existing.setProductPrice(new BigDecimal("29.99"));
+        existing.setProductQuantity(3);
+        when(paymentRepository.findByOrderId(orderId)).thenReturn(Mono.just(existing));
+
+        StepVerifier.create(paymentService.process(new Payment(orderId, productId, new BigDecimal("29.99"), 3)))
+                .assertNext(payment -> {
+                    assertThat(payment.getId()).isEqualTo(paymentId);
+                    assertThat(payment.getOrderId()).isEqualTo(orderId);
+                    assertThat(payment.getProductId()).isEqualTo(productId);
+                })
+                .verifyComplete();
+
+        verifyNoInteractions(ccpRemoteService);
         verify(paymentRepository, never()).save(any());
     }
 }
