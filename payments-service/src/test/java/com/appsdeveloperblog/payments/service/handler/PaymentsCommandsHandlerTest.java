@@ -53,7 +53,7 @@ class PaymentsCommandsHandlerTest {
         handler.handleCommand(command);
 
         ArgumentCaptor<PaymentProcessedEvent> eventCaptor = ArgumentCaptor.forClass(PaymentProcessedEvent.class);
-        verify(kafkaTemplate).send(eq(PAYMENTS_EVENTS_TOPIC), eventCaptor.capture());
+        verify(kafkaTemplate).send(eq(PAYMENTS_EVENTS_TOPIC), eq(orderId.toString()), eventCaptor.capture());
         assertThat(eventCaptor.getValue().getOrderId()).isEqualTo(orderId);
         assertThat(eventCaptor.getValue().getPaymentId()).isEqualTo(paymentId);
     }
@@ -69,7 +69,7 @@ class PaymentsCommandsHandlerTest {
         handler.handleCommand(command);
 
         ArgumentCaptor<PaymentFailedEvent> eventCaptor = ArgumentCaptor.forClass(PaymentFailedEvent.class);
-        verify(kafkaTemplate).send(eq(PAYMENTS_EVENTS_TOPIC), eventCaptor.capture());
+        verify(kafkaTemplate).send(eq(PAYMENTS_EVENTS_TOPIC), eq(orderId.toString()), eventCaptor.capture());
         assertThat(eventCaptor.getValue().getOrderId()).isEqualTo(orderId);
         assertThat(eventCaptor.getValue().getproductId()).isEqualTo(productId);
         assertThat(eventCaptor.getValue().getProductQuantity()).isEqualTo(2);

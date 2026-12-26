@@ -53,7 +53,7 @@ class ProductCommandsHandlerTest {
         handler.handleCommand(command);
 
         var eventCaptor = org.mockito.ArgumentCaptor.forClass(ProductReservedEvent.class);
-        verify(kafkaTemplate).send(org.mockito.ArgumentMatchers.eq(PRODUCTS_EVENTS_TOPIC), eventCaptor.capture());
+        verify(kafkaTemplate).send(org.mockito.ArgumentMatchers.eq(PRODUCTS_EVENTS_TOPIC), org.mockito.ArgumentMatchers.eq(orderId.toString()), eventCaptor.capture());
         ProductReservedEvent event = eventCaptor.getValue();
         assertThat(event.getOrderId()).isEqualTo(orderId);
         assertThat(event.getProductId()).isEqualTo(productId);
@@ -72,7 +72,7 @@ class ProductCommandsHandlerTest {
         handler.handleCommand(command);
 
         var eventCaptor = org.mockito.ArgumentCaptor.forClass(ProductReservationFailedEvent.class);
-        verify(kafkaTemplate).send(org.mockito.ArgumentMatchers.eq(PRODUCTS_EVENTS_TOPIC), eventCaptor.capture());
+        verify(kafkaTemplate).send(org.mockito.ArgumentMatchers.eq(PRODUCTS_EVENTS_TOPIC), org.mockito.ArgumentMatchers.eq(orderId.toString()), eventCaptor.capture());
         ProductReservationFailedEvent event = eventCaptor.getValue();
         assertThat(event.getOrderId()).isEqualTo(orderId);
         assertThat(event.getProductId()).isEqualTo(productId);
@@ -89,7 +89,7 @@ class ProductCommandsHandlerTest {
 
         verify(productService).cancelReservation(org.mockito.ArgumentMatchers.any(Product.class), org.mockito.ArgumentMatchers.eq(orderId));
         var eventCaptor = org.mockito.ArgumentCaptor.forClass(ProductReservationCancelledEvent.class);
-        verify(kafkaTemplate).send(org.mockito.ArgumentMatchers.eq(PRODUCTS_EVENTS_TOPIC), eventCaptor.capture());
+        verify(kafkaTemplate).send(org.mockito.ArgumentMatchers.eq(PRODUCTS_EVENTS_TOPIC), org.mockito.ArgumentMatchers.eq(orderId.toString()), eventCaptor.capture());
         ProductReservationCancelledEvent event = eventCaptor.getValue();
         assertThat(event.getOrderId()).isEqualTo(orderId);
         assertThat(event.getProductId()).isEqualTo(productId);
