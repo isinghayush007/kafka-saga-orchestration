@@ -9,11 +9,15 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 @Service
 public class ProductServiceImpl implements ProductService {
+    private static final int MAX_RESERVE_ATTEMPTS = 3;
+
     private final ProductRepository productRepository;
 
     public ProductServiceImpl(ProductRepository productRepository) {
@@ -22,14 +26,21 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public Product reserve(Product desiredProduct, UUID orderId) {
-        for (int attempt = 1; ; attempt++) {
-            try {
-                return reserveOnce(desiredProduct, orderId);
-            } catch (ObjectOptimisticLockingFailureException e) {
-                if (attempt == 3) {
-                    throw e;
-                }
+        return IntStream.rangeClosed(1, MAX_RESERVE_ATTEMPTS)
+                .mapToObj(attempt -> attemptReservation(desiredProduct, orderId, attempt))
+                .flatMap(Optional::stream)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("Reservation attempt produced no result"));
+    }
+
+    private Optional<Product> attemptReservation(Product desiredProduct, UUID orderId, int attempt) {
+        try {
+            return Optional.of(reserveOnce(desiredProduct, orderId));
+        } catch (ObjectOptimisticLockingFailureException e) {
+            if (attempt == MAX_RESERVE_ATTEMPTS) {
+                throw e;
             }
+            return Optional.empty();
         }
     }
 
