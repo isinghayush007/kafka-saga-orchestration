@@ -48,7 +48,7 @@ public class ProductCommandsHandler {
                     command.getProductQuantity()
             );
 
-            kafkaTemplate.send(productEventsTopicName, productReservedEvent);
+            kafkaTemplate.send(productEventsTopicName, command.getOrderId().toString(), productReservedEvent);
         } catch (Exception e) {
             LOGGER.error(e.getLocalizedMessage(), e);
             ProductReservationFailedEvent productReservationFailedEvent = new ProductReservationFailedEvent(
@@ -57,7 +57,7 @@ public class ProductCommandsHandler {
                     command.getProductQuantity()
             );
 
-            kafkaTemplate.send(productEventsTopicName, productReservationFailedEvent);
+            kafkaTemplate.send(productEventsTopicName, command.getOrderId().toString(), productReservationFailedEvent);
         }
     }
 
@@ -71,6 +71,6 @@ public class ProductCommandsHandler {
                 command.getOrderId()
         );
 
-        kafkaTemplate.send(productEventsTopicName, productReservationCancelledEvent);
+        kafkaTemplate.send(productEventsTopicName, command.getOrderId().toString(), productReservationCancelledEvent);
     }
 }

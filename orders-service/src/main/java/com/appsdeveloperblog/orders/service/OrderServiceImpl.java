@@ -45,7 +45,7 @@ public class OrderServiceImpl implements OrderService {
                 entity.getProductQuantity()
         );
 
-        kafkaTemplate.send(ordersEventsTopicName, orderCreatedEvent);
+        kafkaTemplate.send(ordersEventsTopicName, entity.getId().toString(), orderCreatedEvent);
 
         return new Order(
                 entity.getId(),
@@ -62,7 +62,7 @@ public class OrderServiceImpl implements OrderService {
         orderEntity.setStatus(OrderStatus.APPROVED);
         orderRepository.save(orderEntity);
         OrderApprovedEvent orderApprovedEvent = new OrderApprovedEvent(orderId);
-        kafkaTemplate.send(ordersEventsTopicName, orderApprovedEvent);
+        kafkaTemplate.send(ordersEventsTopicName, orderId.toString(), orderApprovedEvent);
     }
 
     @Override
