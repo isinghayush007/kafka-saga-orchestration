@@ -23,6 +23,7 @@ import org.testcontainers.containers.KafkaContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
+import reactor.test.StepVerifier;
 
 import java.time.Duration;
 import java.util.HashMap;
@@ -105,15 +106,16 @@ class OrderServiceImplIT {
         UUID customerId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
 
-        Order placed = orderService.placeOrder(new Order(customerId, productId, 3, OrderStatus.CREATED));
+        Order placed = orderService.placeOrder(new Order(customerId, productId, 3, OrderStatus.CREATED)).block();
 
         assertThat(placed.getOrderId()).isNotNull();
         assertThat(placed.getStatus()).isEqualTo(OrderStatus.CREATED);
         UUID orderId = placed.getOrderId();
 
         // DB write happened
-        assertThat(orderRepository.findById(orderId)).isPresent();
-        assertThat(orderRepository.findById(orderId).get().getStatus()).isEqualTo(OrderStatus.CREATED);
+        StepVerifier.create(orderRepository.findById(orderId))
+                .assertNext(entity -> assertThat(entity.getStatus()).isEqualTo(OrderStatus.CREATED))
+                .verifyComplete();
 
         // OrderCreatedEvent was produced to orders-events
         JsonNode createdEvent = awaitJsonForOrder(ordersEventsTopic, orderId);
@@ -128,7 +130,8 @@ class OrderServiceImplIT {
 
         // OrderSaga recorded CREATED history
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
-                assertThat(orderHistoryService.findByOrderId(orderId))
-                        .anyMatch(h -> h.getStatus() == OrderStatus.CREATED));
+                StepVerifier.create(orderHistoryService.findByOrderId(orderId))
+                        .expectNextMatches(h -> h.getStatus() == OrderStatus.CREATED)
+                        .verifyComplete());
     }
 }

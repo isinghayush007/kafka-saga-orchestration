@@ -4,12 +4,12 @@ import com.appsdeveloperblog.core.types.OrderStatus;
 import com.appsdeveloperblog.orders.dao.jpa.entity.OrderHistoryEntity;
 import com.appsdeveloperblog.orders.dao.jpa.repository.OrderHistoryRepository;
 import com.appsdeveloperblog.orders.dto.OrderHistory;
-import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.sql.Timestamp;
-import java.util.Date;
-import java.util.List;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Service
@@ -21,21 +21,28 @@ public class OrderHistoryServiceImpl implements OrderHistoryService {
     }
 
     @Override
-    public void add(UUID orderId, OrderStatus orderStatus) {
+    public Mono<Void> add(UUID orderId, OrderStatus orderStatus) {
         OrderHistoryEntity entity = new OrderHistoryEntity();
+        entity.setId(UUID.randomUUID());
         entity.setOrderId(orderId);
         entity.setStatus(orderStatus);
-        entity.setCreatedAt(new Timestamp(new Date().getTime()));
-        orderHistoryRepository.save(entity);
+        entity.setCreatedAt(LocalDateTime.now());
+
+        return orderHistoryRepository.save(entity).then();
     }
 
     @Override
-    public List<OrderHistory> findByOrderId(UUID orderId) {
-        var entities = orderHistoryRepository.findByOrderId(orderId);
-        return entities.stream().map(entity -> {
-            OrderHistory orderHistory = new OrderHistory();
-            BeanUtils.copyProperties(entity, orderHistory);
-            return orderHistory;
-        }).toList();
+    public Flux<OrderHistory> findByOrderId(UUID orderId) {
+        return orderHistoryRepository.findByOrderId(orderId)
+                .map(this::toOrderHistory);
+    }
+
+    private OrderHistory toOrderHistory(OrderHistoryEntity entity) {
+        OrderHistory orderHistory = new OrderHistory();
+        orderHistory.setId(entity.getId());
+        orderHistory.setOrderId(entity.getOrderId());
+        orderHistory.setStatus(entity.getStatus());
+        orderHistory.setCreatedAt(entity.getCreatedAt() == null ? null : Timestamp.valueOf(entity.getCreatedAt()));
+        return orderHistory;
     }
 }

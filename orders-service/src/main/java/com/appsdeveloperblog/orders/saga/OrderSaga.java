@@ -51,7 +51,7 @@ public class OrderSaga {
 
         kafkaTemplate.send(productsCommandsTopicName, event.getOrderId().toString(), command);
 
-        orderHistoryService.add(event.getOrderId(), OrderStatus.CREATED);
+        orderHistoryService.add(event.getOrderId(), OrderStatus.CREATED).block();
     }
 
     @KafkaHandler
@@ -75,7 +75,7 @@ public class OrderSaga {
 
     @KafkaHandler
     public void handleEvent(@Payload OrderApprovedEvent orderApprovedEvent) {
-        orderHistoryService.add(orderApprovedEvent.getOrderId(), OrderStatus.APPROVED);
+        orderHistoryService.add(orderApprovedEvent.getOrderId(), OrderStatus.APPROVED).block();
     }
 
     @KafkaHandler
@@ -93,13 +93,13 @@ public class OrderSaga {
     public void handleEvent(@Payload ProductReservationCancelledEvent productReservationCancelledEvent) {
         RejectOrderCommand rejectOrderCommand = new RejectOrderCommand(productReservationCancelledEvent.getOrderId());
         kafkaTemplate.send(ordersCommandsTopicName, productReservationCancelledEvent.getOrderId().toString(), rejectOrderCommand);
-        orderHistoryService.add(productReservationCancelledEvent.getOrderId(), OrderStatus.REJECTED);
+        orderHistoryService.add(productReservationCancelledEvent.getOrderId(), OrderStatus.REJECTED).block();
     }
 
     @KafkaHandler
     public void handleEvent(@Payload ProductReservationFailedEvent productReservationFailedEvent) {
         RejectOrderCommand rejectOrderCommand = new RejectOrderCommand(productReservationFailedEvent.getOrderId());
         kafkaTemplate.send(ordersCommandsTopicName, productReservationFailedEvent.getOrderId().toString(), rejectOrderCommand);
-        orderHistoryService.add(productReservationFailedEvent.getOrderId(), OrderStatus.REJECTED);
+        orderHistoryService.add(productReservationFailedEvent.getOrderId(), OrderStatus.REJECTED).block();
     }
 }
