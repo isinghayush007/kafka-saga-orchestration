@@ -10,6 +10,8 @@ import org.springframework.boot.test.autoconfigure.web.reactive.WebFluxTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -30,7 +32,7 @@ class ProductsControllerTest {
 
     @Test
     void findAll_returnsProducts() {
-        when(productService.findAll()).thenReturn(List.of(
+        when(productService.findAll()).thenReturn(Flux.just(
                 new Product(UUID.randomUUID(), "Wireless Mouse", new BigDecimal("29.99"), 10)
         ));
 
@@ -47,7 +49,7 @@ class ProductsControllerTest {
     void save_returnsCreatedProduct() {
         UUID productId = UUID.randomUUID();
         when(productService.save(any(Product.class)))
-                .thenReturn(new Product(productId, "Wireless Mouse", new BigDecimal("29.99"), 5));
+                .thenReturn(Mono.just(new Product(productId, "Wireless Mouse", new BigDecimal("29.99"), 5)));
         var request = new ProductCreationRequest("Wireless Mouse", new BigDecimal("29.99"), 5);
 
         webTestClient.post()

@@ -1,25 +1,25 @@
 package com.appsdeveloperblog.products.dao.jpa.entity;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Version;
+import org.springframework.data.relational.core.mapping.Column;
+import org.springframework.data.relational.core.mapping.Table;
 
 import java.math.BigDecimal;
 import java.util.UUID;
 
-@Table(name = "products")
-@Entity
+@Table("products")
 public class ProductEntity {
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-    @Column(name = "quantity")
+    @Column("quantity")
     private Integer quantity;
-    @Column(name = "name")
+    @Column("name")
     private String name;
-    @Column(name = "price")
+    @Column("price")
     private BigDecimal price;
     @Version
-    @Column(name = "version", nullable = false)
-    private long version;
+    private Long version;
 
     public String getName() {
         return name;

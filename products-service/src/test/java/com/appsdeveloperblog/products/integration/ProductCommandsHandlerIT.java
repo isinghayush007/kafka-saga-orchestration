@@ -26,12 +26,12 @@ import org.testcontainers.containers.KafkaContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
+import reactor.test.StepVerifier;
 
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -81,10 +81,11 @@ class ProductCommandsHandlerIT {
 
     private ProductEntity seedProduct(int quantity) {
         ProductEntity entity = new ProductEntity();
+        entity.setId(UUID.randomUUID());
         entity.setName("Wireless Mouse");
         entity.setPrice(new BigDecimal("29.99"));
         entity.setQuantity(quantity);
-        return productRepository.save(entity);
+        return productRepository.save(entity).block();
     }
 
     private JsonNode awaitEventForOrder(String topic, UUID orderId) {
@@ -129,11 +130,10 @@ class ProductCommandsHandlerIT {
         assertThat(event.get("productId").asText()).isEqualTo(product.getId().toString());
         assertThat(event.get("productQuantity").asInt()).isEqualTo(5);
 
-        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
-            Optional<ProductEntity> updated = productRepository.findById(product.getId());
-            assertThat(updated).isPresent();
-            assertThat(updated.get().getQuantity()).isEqualTo(95);
-        });
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                StepVerifier.create(productRepository.findById(product.getId()))
+                        .assertNext(updated -> assertThat(updated.getQuantity()).isEqualTo(95))
+                        .verifyComplete());
     }
 
     @Test
@@ -149,8 +149,8 @@ class ProductCommandsHandlerIT {
         assertThat(event.get("productQuantity").asInt()).isEqualTo(9999);
         assertThat(event.has("productPrice")).isFalse();
 
-        Optional<ProductEntity> unchanged = productRepository.findById(product.getId());
-        assertThat(unchanged).isPresent();
-        assertThat(unchanged.get().getQuantity()).isEqualTo(2);
+        StepVerifier.create(productRepository.findById(product.getId()))
+                .assertNext(unchanged -> assertThat(unchanged.getQuantity()).isEqualTo(2))
+                .verifyComplete();
     }
 }

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.core.KafkaTemplate;
+import reactor.core.publisher.Mono;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -48,7 +49,7 @@ class ProductCommandsHandlerTest {
         ReserveProductCommand command = new ReserveProductCommand(orderId, productId, 3);
         Product reservedProduct = new Product(productId, "Wireless Mouse", new BigDecimal("29.99"), 3);
         when(productService.reserve(org.mockito.ArgumentMatchers.any(Product.class), org.mockito.ArgumentMatchers.eq(orderId)))
-                .thenReturn(reservedProduct);
+                .thenReturn(Mono.just(reservedProduct));
 
         handler.handleCommand(command);
 
@@ -67,7 +68,7 @@ class ProductCommandsHandlerTest {
         UUID productId = UUID.randomUUID();
         ReserveProductCommand command = new ReserveProductCommand(orderId, productId, 9999);
         when(productService.reserve(org.mockito.ArgumentMatchers.any(Product.class), org.mockito.ArgumentMatchers.eq(orderId)))
-                .thenThrow(new ProductInsufficientQuantityException(productId, orderId));
+                .thenReturn(Mono.error(new ProductInsufficientQuantityException(productId, orderId)));
 
         handler.handleCommand(command);
 
@@ -84,6 +85,8 @@ class ProductCommandsHandlerTest {
         UUID orderId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         CancelProductReservationCommand command = new CancelProductReservationCommand(productId, orderId, 2);
+        when(productService.cancelReservation(org.mockito.ArgumentMatchers.any(Product.class), org.mockito.ArgumentMatchers.eq(orderId)))
+                .thenReturn(Mono.empty());
 
         handler.handleCommand(command);
 
