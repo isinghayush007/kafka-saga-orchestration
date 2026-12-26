@@ -42,8 +42,9 @@ spring:
 remote:
   ccp:
     url: http://localhost:8084
-    connect-timeout: 2s
-    read-timeout: 5s
+    # Milliseconds
+    connect-timeout: 2000
+    read-timeout: 5000
 
 payments.commands.topic.name: payments-commands
 payments.events.topic.name: payments-events
