@@ -1,24 +1,27 @@
 package com.appsdeveloperblog.payments.dao.jpa.entity;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Version;
+import org.springframework.data.relational.core.mapping.Column;
+import org.springframework.data.relational.core.mapping.Table;
 
 import java.math.BigDecimal;
 import java.util.UUID;
 
-@Table(name = "payments")
-@Entity
+@Table("payments")
 public class PaymentEntity {
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-    @Column(name = "order_id")
+    @Column("order_id")
     private UUID orderId;
-    @Column(name = "product_id")
+    @Column("product_id")
     private UUID productId;
-    @Column(name = "product_price")
+    @Column("product_price")
     private BigDecimal productPrice;
-    @Column(name = "product_quantity")
+    @Column("product_quantity")
     private Integer productQuantity;
+    @Version
+    private Long version;
 
     public UUID getId() {
         return id;
