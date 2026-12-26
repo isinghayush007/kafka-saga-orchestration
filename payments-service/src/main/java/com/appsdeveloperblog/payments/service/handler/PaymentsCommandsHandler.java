@@ -37,31 +37,38 @@ public class PaymentsCommandsHandler {
 
     @KafkaHandler
     public void handleCommand(@Payload ProcessPaymentCommand command) {
+        Payment payment = new Payment(
+                command.getOrderId(),
+                command.getProductId(),
+                command.getProductPrice(),
+                command.getProductQuantity()
+        );
+
+        // ponytail: Kafka listener is still imperative; replace it with a reactive consumer to remove this block.
+        // The Kafka transactional producer is thread-bound, so publish from this listener thread.
         try {
-            Payment payment = new Payment(
-                    command.getOrderId(),
-                    command.getProductId(),
-                    command.getProductPrice(),
-                    command.getProductQuantity()
-            );
-
-            Payment processedPayment = paymentService.process(payment);
-
-            PaymentProcessedEvent paymentProcessedEvent = new PaymentProcessedEvent(
-                    processedPayment.getOrderId(),
-                    processedPayment.getId()
-            );
-
-            kafkaTemplate.send(paymentsEventsTopicName, command.getOrderId().toString(), paymentProcessedEvent);
+            Payment processedPayment = paymentService.process(payment).block();
+            publishProcessedPayment(processedPayment);
         } catch (CreditCardProcessorUnavailableException e) {
-            LOGGER.error(e.getLocalizedMessage(), e);
-            PaymentFailedEvent paymentFailedEvent = new PaymentFailedEvent(
-                    command.getOrderId(),
-                    command.getProductId(),
-                    command.getProductQuantity()
-            );
-
-            kafkaTemplate.send(paymentsEventsTopicName, command.getOrderId().toString(), paymentFailedEvent);
+            publishFailedPayment(command, e);
         }
+    }
+
+    private void publishProcessedPayment(Payment processedPayment) {
+        PaymentProcessedEvent event = new PaymentProcessedEvent(
+                processedPayment.getOrderId(),
+                processedPayment.getId()
+        );
+        kafkaTemplate.send(paymentsEventsTopicName, processedPayment.getOrderId().toString(), event);
+    }
+
+    private void publishFailedPayment(ProcessPaymentCommand command, CreditCardProcessorUnavailableException e) {
+        LOGGER.error(e.getLocalizedMessage(), e);
+        PaymentFailedEvent event = new PaymentFailedEvent(
+                command.getOrderId(),
+                command.getProductId(),
+                command.getProductQuantity()
+        );
+        kafkaTemplate.send(paymentsEventsTopicName, command.getOrderId().toString(), event);
     }
 }
