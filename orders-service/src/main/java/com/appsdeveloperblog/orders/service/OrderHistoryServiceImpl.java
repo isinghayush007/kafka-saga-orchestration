@@ -22,13 +22,18 @@ public class OrderHistoryServiceImpl implements OrderHistoryService {
 
     @Override
     public Mono<Void> add(UUID orderId, OrderStatus orderStatus) {
-        OrderHistoryEntity entity = new OrderHistoryEntity();
-        entity.setId(UUID.randomUUID());
-        entity.setOrderId(orderId);
-        entity.setStatus(orderStatus);
-        entity.setCreatedAt(LocalDateTime.now());
-
-        return orderHistoryRepository.save(entity).then();
+        return orderHistoryRepository.existsByOrderIdAndStatus(orderId, orderStatus)
+                .flatMap(exists -> {
+                    if (exists) {
+                        return Mono.empty();
+                    }
+                    OrderHistoryEntity entity = new OrderHistoryEntity();
+                    entity.setId(UUID.randomUUID());
+                    entity.setOrderId(orderId);
+                    entity.setStatus(orderStatus);
+                    entity.setCreatedAt(LocalDateTime.now());
+                    return orderHistoryRepository.save(entity).then();
+                });
     }
 
     @Override

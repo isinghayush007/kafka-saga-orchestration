@@ -28,12 +28,15 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -229,9 +232,11 @@ class OrdersKafkaConsumerTest {
     }
 
     @Test
-    void handleRecord_sendsUnsupportedPayloadToDlqWithOriginalCoordinates() {
+    void handleRecord_sendsUnsupportedPayloadToDlqWithOriginalCoordinatesAndHeaders() {
         ConsumerRecord<String, Object> record =
                 new ConsumerRecord<>("orders-commands", 2, 42L, "key", "bad-payload");
+        byte[] headerValue = "deserialization-error".getBytes(StandardCharsets.UTF_8);
+        record.headers().add("spring.deserializer.exception.value", headerValue);
         when(producerTemplate.send(eq(ORDERS_COMMANDS_DLQ_TOPIC), eq("key"), any()))
                 .thenReturn(Mono.empty());
 
@@ -247,6 +252,37 @@ class OrdersKafkaConsumerTest {
         assertThat(payload.get("offset")).isEqualTo(42L);
         assertThat(payload.get("key")).isEqualTo("key");
         assertThat(payload.get("value")).isEqualTo("bad-payload");
+        Map<?, ?> headers = (Map<?, ?>) payload.get("headers");
+        assertThat(headers.get("spring.deserializer.exception.value"))
+                .isEqualTo(Base64.getEncoder().encodeToString(headerValue));
+    }
+
+    @Test
+    void handleRecord_sendsPermanentDataFailureToDlq() {
+        OrderCreatedEvent event = new OrderCreatedEvent(null, UUID.randomUUID(), UUID.randomUUID(), 2);
+        when(producerTemplate.send(eq(ORDERS_COMMANDS_DLQ_TOPIC), eq("key"), any()))
+                .thenReturn(Mono.empty());
+
+        StepVerifier.create(consumer.handleRecord(record(event)))
+                .verifyComplete();
+
+        verify(producerTemplate).send(eq(ORDERS_COMMANDS_DLQ_TOPIC), eq("key"), any());
+        verifyNoInteractions(orderHistoryService);
+    }
+
+    @Test
+    void handleRecord_doesNotSendTransientFailureToDlq() {
+        UUID orderId = UUID.randomUUID();
+        OrderCreatedEvent event = new OrderCreatedEvent(orderId, UUID.randomUUID(), UUID.randomUUID(), 2);
+        when(producerTemplate.send(eq(PRODUCTS_COMMANDS_TOPIC), eq(orderId.toString()), any()))
+                .thenReturn(Mono.error(new RuntimeException("broker unavailable")));
+        when(orderHistoryService.add(orderId, OrderStatus.CREATED)).thenReturn(Mono.empty());
+
+        StepVerifier.create(consumer.handleRecord(record(event)))
+                .expectError(RuntimeException.class)
+                .verify();
+
+        verify(producerTemplate, never()).send(eq(ORDERS_COMMANDS_DLQ_TOPIC), any(), any());
     }
 
     @Test

@@ -5,12 +5,11 @@ import com.appsdeveloperblog.core.dto.events.OrderCreatedEvent;
 import com.appsdeveloperblog.core.types.OrderStatus;
 import com.appsdeveloperblog.orders.dao.jpa.entity.OrderEntity;
 import com.appsdeveloperblog.orders.dao.jpa.repository.OrderRepository;
-import org.apache.kafka.clients.producer.ProducerRecord;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.reactive.ReactiveKafkaProducerTemplate;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
-import reactor.kafka.sender.SenderRecord;
 
 import java.util.UUID;
 
@@ -22,6 +21,7 @@ public class OrderServiceImpl implements OrderService {
 
     public OrderServiceImpl(
             OrderRepository orderRepository,
+            @Qualifier("ordersHttpProducerTemplate")
             ReactiveKafkaProducerTemplate<String, Object> reactiveKafkaProducerTemplate,
             @Value("${orders.events.topic.name}") String ordersEventsTopicName
     ) {
@@ -40,13 +40,8 @@ public class OrderServiceImpl implements OrderService {
         entity.setStatus(OrderStatus.CREATED);
 
         return Mono.create(sink -> orderRepository.save(entity)
-                .subscribe(
-                        saved -> {
-                            publishOrderCreated(saved);
-                            sink.success(toOrder(saved));
-                        },
-                        sink::error
-                ));
+                .flatMap(saved -> publishOrderCreated(saved).thenReturn(toOrder(saved)))
+                .subscribe(sink::success, sink::error));
     }
 
     @Override
@@ -68,20 +63,16 @@ public class OrderServiceImpl implements OrderService {
                 });
     }
 
-    private void publishOrderCreated(OrderEntity entity) {
+    private Mono<Void> publishOrderCreated(OrderEntity entity) {
         OrderCreatedEvent event = new OrderCreatedEvent(
                 entity.getId(),
                 entity.getProductId(),
                 entity.getCustomerId(),
                 entity.getProductQuantity()
         );
-        ProducerRecord<String, Object> record = new ProducerRecord<>(
-                ordersEventsTopicName,
-                entity.getId().toString(),
-                event
-        );
-        reactiveKafkaProducerTemplate.sendTransactionally(SenderRecord.create(record, null))
-                .subscribe();
+        return reactiveKafkaProducerTemplate
+                .send(ordersEventsTopicName, entity.getId().toString(), event)
+                .then();
     }
 
     private Order toOrder(OrderEntity entity) {

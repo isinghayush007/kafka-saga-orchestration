@@ -18,6 +18,7 @@ import com.appsdeveloperblog.orders.service.OrderService;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.kafka.core.reactive.ReactiveKafkaConsumerTemplate;
@@ -29,8 +30,10 @@ import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
 import java.time.Duration;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -54,6 +57,7 @@ public class OrdersKafkaConsumer implements SmartLifecycle {
 
     public OrdersKafkaConsumer(
             ReactiveKafkaConsumerTemplate<String, Object> consumerTemplate,
+            @Qualifier("ordersConsumerProducerTemplate")
             ReactiveKafkaProducerTemplate<String, Object> producerTemplate,
             OrderService orderService,
             OrderHistoryService orderHistoryService,
@@ -94,6 +98,17 @@ public class OrdersKafkaConsumer implements SmartLifecycle {
     }
 
     Mono<Void> handleRecord(ConsumerRecord<String, Object> record) {
+        return Mono.defer(() -> dispatch(record))
+                .onErrorResume(error -> {
+                    if (!isPermanent(error)) {
+                        return Mono.error(error);
+                    }
+                    LOGGER.warn("Sending order payload to DLQ after permanent failure: {}", record.value(), error);
+                    return publishToDlq(record);
+                });
+    }
+
+    private Mono<Void> dispatch(ConsumerRecord<String, Object> record) {
         Object payload = record.value();
         if (payload instanceof OrderCreatedEvent event) {
             ReserveProductCommand command = new ReserveProductCommand(
@@ -160,6 +175,12 @@ public class OrdersKafkaConsumer implements SmartLifecycle {
         return publishToDlq(record);
     }
 
+    private boolean isPermanent(Throwable error) {
+        return error instanceof NullPointerException
+                || error instanceof IllegalArgumentException
+                || error instanceof NoSuchElementException;
+    }
+
     private Mono<Void> send(String topic, UUID orderId, Object payload) {
         return producerTemplate.send(topic, orderId.toString(), payload).then();
     }
@@ -171,6 +192,12 @@ public class OrdersKafkaConsumer implements SmartLifecycle {
         payload.put("offset", record.offset());
         payload.put("key", record.key());
         payload.put("value", record.value());
+        Map<String, String> headers = new HashMap<>();
+        record.headers().forEach(header -> headers.put(
+                header.key(),
+                header.value() == null ? null : Base64.getEncoder().encodeToString(header.value())
+        ));
+        payload.put("headers", headers);
         String key = record.key() == null ? "unknown" : record.key();
         return producerTemplate.send(ordersCommandsDlqTopicName, key, payload).then();
     }
