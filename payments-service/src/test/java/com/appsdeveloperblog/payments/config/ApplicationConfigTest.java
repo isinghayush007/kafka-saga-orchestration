@@ -7,8 +7,8 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
 import java.io.IOException;
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.SocketTimeoutException;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -17,7 +17,7 @@ class ApplicationConfigTest {
 
     @Test
     void ccpRestTemplate_timesOut_whenProcessorDoesNotRespondInTime() throws IOException {
-        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/ccp/process", exchange -> {
             try {
                 Thread.sleep(2000);
@@ -37,7 +37,8 @@ class ApplicationConfigTest {
             String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/ccp/process";
 
             assertThatThrownBy(() -> restTemplate.postForObject(url, "{}", String.class))
-                    .isInstanceOf(ResourceAccessException.class);
+                    .isInstanceOf(ResourceAccessException.class)
+                    .hasRootCauseInstanceOf(SocketTimeoutException.class);
         } finally {
             server.stop(0);
         }
