@@ -11,8 +11,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.core.reactive.ReactiveKafkaProducerTemplate;
 import reactor.core.publisher.Mono;
+import reactor.kafka.sender.SenderRecord;
 import reactor.test.StepVerifier;
 
 import java.time.Duration;
@@ -21,7 +22,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -36,13 +36,13 @@ class OrderServiceImplTest {
     private OrderRepository orderRepository;
 
     @Mock
-    private KafkaTemplate<String, Object> kafkaTemplate;
+    private ReactiveKafkaProducerTemplate<String, Object> reactiveKafkaProducerTemplate;
 
     private OrderServiceImpl orderService;
 
     @BeforeEach
     void setUp() {
-        orderService = new OrderServiceImpl(orderRepository, kafkaTemplate, ORDERS_EVENTS_TOPIC);
+        orderService = new OrderServiceImpl(orderRepository, reactiveKafkaProducerTemplate, ORDERS_EVENTS_TOPIC);
     }
 
     @Test
@@ -52,6 +52,8 @@ class OrderServiceImplTest {
         Order requested = new Order(customerId, productId, 3, null);
         when(orderRepository.save(any(OrderEntity.class)))
                 .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+        when(reactiveKafkaProducerTemplate.sendTransactionally(any(SenderRecord.class)))
+                .thenReturn(Mono.empty());
 
         StepVerifier.create(orderService.placeOrder(requested))
                 .assertNext(placed -> {
@@ -68,12 +70,18 @@ class OrderServiceImplTest {
         OrderEntity saved = entityCaptor.getValue();
         assertThat(saved.getId()).isNotNull();
 
-        ArgumentCaptor<OrderCreatedEvent> eventCaptor = ArgumentCaptor.forClass(OrderCreatedEvent.class);
-        verify(kafkaTemplate).send(eq(ORDERS_EVENTS_TOPIC), eq(saved.getId().toString()), eventCaptor.capture());
-        assertThat(eventCaptor.getValue().getOrderId()).isEqualTo(saved.getId());
-        assertThat(eventCaptor.getValue().getCustomerId()).isEqualTo(customerId);
-        assertThat(eventCaptor.getValue().getProductId()).isEqualTo(productId);
-        assertThat(eventCaptor.getValue().getProductQuantity()).isEqualTo(3);
+        @SuppressWarnings({"rawtypes", "unchecked"})
+        ArgumentCaptor<SenderRecord> recordCaptor = ArgumentCaptor.forClass(SenderRecord.class);
+        verify(reactiveKafkaProducerTemplate).sendTransactionally(recordCaptor.capture());
+        SenderRecord record = recordCaptor.getValue();
+        assertThat(record.topic()).isEqualTo(ORDERS_EVENTS_TOPIC);
+        assertThat(record.key()).isEqualTo(saved.getId().toString());
+        assertThat(record.value()).isInstanceOf(OrderCreatedEvent.class);
+        OrderCreatedEvent event = (OrderCreatedEvent) record.value();
+        assertThat(event.getOrderId()).isEqualTo(saved.getId());
+        assertThat(event.getCustomerId()).isEqualTo(customerId);
+        assertThat(event.getProductId()).isEqualTo(productId);
+        assertThat(event.getProductQuantity()).isEqualTo(3);
     }
 
     @Test
@@ -84,13 +92,15 @@ class OrderServiceImplTest {
         when(orderRepository.save(any(OrderEntity.class)))
                 .thenAnswer(invocation -> Mono.just(invocation.getArgument(0))
                         .delayElement(Duration.ofMillis(100)));
+        when(reactiveKafkaProducerTemplate.sendTransactionally(any(SenderRecord.class)))
+                .thenReturn(Mono.empty());
 
         StepVerifier.create(orderService.placeOrder(requested))
                 .thenCancel()
                 .verify();
 
         await().atMost(Duration.ofSeconds(1)).untilAsserted(() ->
-                verify(kafkaTemplate).send(eq(ORDERS_EVENTS_TOPIC), any(), any(OrderCreatedEvent.class)));
+                verify(reactiveKafkaProducerTemplate).sendTransactionally(any(SenderRecord.class)));
     }
 
     @Test
@@ -107,7 +117,7 @@ class OrderServiceImplTest {
 
         assertThat(entity.getStatus()).isEqualTo(OrderStatus.APPROVED);
         verify(orderRepository).save(entity);
-        verifyNoInteractions(kafkaTemplate);
+        verifyNoInteractions(reactiveKafkaProducerTemplate);
     }
 
     @Test
