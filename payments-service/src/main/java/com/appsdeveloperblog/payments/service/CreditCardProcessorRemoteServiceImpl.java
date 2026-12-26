@@ -2,36 +2,32 @@ package com.appsdeveloperblog.payments.service;
 
 import com.appsdeveloperblog.core.dto.CreditCardProcessRequest;
 import com.appsdeveloperblog.core.exceptions.CreditCardProcessorUnavailableException;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.ResourceAccessException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
+import reactor.core.publisher.Mono;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
 
 @Service
 public class CreditCardProcessorRemoteServiceImpl implements CreditCardProcessorRemoteService {
-    private final RestTemplate restTemplate;
-    private final String ccpRemoteServiceUrl;
+    private final WebClient ccpWebClient;
 
-
-    public CreditCardProcessorRemoteServiceImpl(
-            RestTemplate restTemplate,
-            @Value("${remote.ccp.url}") String ccpRemoteServiceUrl
-    ) {
-        this.restTemplate = restTemplate;
-        this.ccpRemoteServiceUrl = ccpRemoteServiceUrl;
+    public CreditCardProcessorRemoteServiceImpl(WebClient ccpWebClient) {
+        this.ccpWebClient = ccpWebClient;
     }
 
-
     @Override
-    public void process(BigInteger cardNumber, BigDecimal paymentAmount) {
-        try {
-            var request = new CreditCardProcessRequest(cardNumber, paymentAmount);
-            restTemplate.postForObject(ccpRemoteServiceUrl + "/ccp/process", request, CreditCardProcessRequest.class);
-        } catch (ResourceAccessException e) {
-            throw new CreditCardProcessorUnavailableException(e);
-        }
+    public Mono<Void> process(BigInteger cardNumber, BigDecimal paymentAmount) {
+        var request = new CreditCardProcessRequest(cardNumber, paymentAmount);
+
+        return ccpWebClient.post()
+                .uri("/ccp/process")
+                .bodyValue(request)
+                .retrieve()
+                .toBodilessEntity()
+                .then()
+                .onErrorMap(WebClientRequestException.class, CreditCardProcessorUnavailableException::new);
     }
 }
