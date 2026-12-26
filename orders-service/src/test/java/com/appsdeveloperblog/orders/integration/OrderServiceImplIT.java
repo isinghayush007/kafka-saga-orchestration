@@ -16,13 +16,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.KafkaContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
+import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.time.Duration;
@@ -58,9 +58,6 @@ class OrderServiceImplIT {
 
     @Autowired
     private OrderHistoryService orderHistoryService;
-
-    @Autowired
-    private KafkaTemplate<String, Object> kafkaTemplate;
 
     @Value("${orders.events.topic.name}")
     private String ordersEventsTopic;
@@ -123,12 +120,58 @@ class OrderServiceImplIT {
         assertThat(createdEvent.get("customerId").asText()).isEqualTo(customerId.toString());
         assertThat(createdEvent.get("productQuantity").asInt()).isEqualTo(3);
 
-        // OrderSaga consumed that event (read_committed) and produced a ReserveProductCommand
+        // OrdersKafkaConsumer consumed that event (read_committed) and produced a ReserveProductCommand
         JsonNode reserveCommand = awaitJsonForOrder(productsCommandsTopic, orderId);
         assertThat(reserveCommand.get("productId").asText()).isEqualTo(productId.toString());
         assertThat(reserveCommand.get("productQuantity").asInt()).isEqualTo(3);
 
-        // OrderSaga recorded CREATED history
+        // OrdersKafkaConsumer recorded CREATED history
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                StepVerifier.create(orderHistoryService.findByOrderId(orderId))
+                        .expectNextMatches(h -> h.getStatus() == OrderStatus.CREATED)
+                        .verifyComplete());
+    }
+
+    @Test
+    void placeOrder_concurrentlyPersistsAndPublishesBothOrders() {
+        UUID customerId = UUID.randomUUID();
+        UUID firstProductId = UUID.randomUUID();
+        UUID secondProductId = UUID.randomUUID();
+
+        List<Order> placed = Mono.zip(
+                        orderService.placeOrder(new Order(customerId, firstProductId, 1, OrderStatus.CREATED)),
+                        orderService.placeOrder(new Order(customerId, secondProductId, 2, OrderStatus.CREATED))
+                )
+                .map(tuple -> List.of(tuple.getT1(), tuple.getT2()))
+                .block(Duration.ofSeconds(15));
+
+        assertThat(placed).hasSize(2);
+        Order first = placed.get(0);
+        Order second = placed.get(1);
+        assertThat(first.getOrderId()).isNotEqualTo(second.getOrderId());
+
+        assertOrderFlow(first, customerId, firstProductId, 1);
+        assertOrderFlow(second, customerId, secondProductId, 2);
+    }
+
+    private void assertOrderFlow(Order placed, UUID customerId, UUID productId, int quantity) {
+        UUID orderId = placed.getOrderId();
+        assertThat(orderId).isNotNull();
+        assertThat(placed.getStatus()).isEqualTo(OrderStatus.CREATED);
+
+        StepVerifier.create(orderRepository.findById(orderId))
+                .assertNext(entity -> assertThat(entity.getStatus()).isEqualTo(OrderStatus.CREATED))
+                .verifyComplete();
+
+        JsonNode createdEvent = awaitJsonForOrder(ordersEventsTopic, orderId);
+        assertThat(createdEvent.get("productId").asText()).isEqualTo(productId.toString());
+        assertThat(createdEvent.get("customerId").asText()).isEqualTo(customerId.toString());
+        assertThat(createdEvent.get("productQuantity").asInt()).isEqualTo(quantity);
+
+        JsonNode reserveCommand = awaitJsonForOrder(productsCommandsTopic, orderId);
+        assertThat(reserveCommand.get("productId").asText()).isEqualTo(productId.toString());
+        assertThat(reserveCommand.get("productQuantity").asInt()).isEqualTo(quantity);
+
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                 StepVerifier.create(orderHistoryService.findByOrderId(orderId))
                         .expectNextMatches(h -> h.getStatus() == OrderStatus.CREATED)

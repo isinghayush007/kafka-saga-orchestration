@@ -34,17 +34,22 @@ spring:
         request.timeout.ms: 30000
         max.in.flight.requests.per.connection: 5
         enable.idempotence: true
+        transaction.timeout.ms: 300000
 
     consumer:
       group-id: orders-ms
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      key-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       properties:
+        spring.deserializer.key.delegate.class: org.apache.kafka.common.serialization.StringDeserializer
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
         spring.json.trusted.packages: com.appsdeveloperblog.core.*
         isolation.level: read_committed
+        max.poll.records: 10
 
 orders.events.topic.name: orders-events
 orders.commands.topic.name: orders-commands
+orders.commands.dlq.topic.name: orders-commands-dlq
 products.commands.topic.name: products-commands
 products.event.topic.name: products-events
 payments.commands.topic.name: payments-commands
