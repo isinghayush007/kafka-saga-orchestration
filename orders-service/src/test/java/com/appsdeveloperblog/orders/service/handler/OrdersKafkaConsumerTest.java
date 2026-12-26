@@ -24,18 +24,26 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.core.reactive.ReactiveKafkaConsumerTemplate;
 import org.springframework.kafka.core.reactive.ReactiveKafkaProducerTemplate;
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.kafka.sender.TransactionManager;
 import reactor.test.StepVerifier;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -314,6 +322,48 @@ class OrdersKafkaConsumerTest {
         StepVerifier.create(consumer.handleRecord(record(event)))
                 .expectError(RuntimeException.class)
                 .verify();
+    }
+
+    @Test
+    void consume_commitsBatchWithoutAbort_whenHandlersSucceed() {
+        UUID orderId = UUID.randomUUID();
+        TransactionManager transactionManager = mock(TransactionManager.class);
+        when(producerTemplate.transactionManager()).thenReturn(transactionManager);
+        when(transactionManager.commit()).thenReturn(Mono.empty());
+        when(consumerTemplate.receiveExactlyOnce(transactionManager))
+                .thenReturn(Flux.just(Flux.just(record(new OrderApprovedEvent(orderId)))));
+        when(orderHistoryService.add(orderId, OrderStatus.APPROVED)).thenReturn(Mono.empty());
+
+        StepVerifier.create(consumer.consume())
+                .verifyComplete();
+
+        verify(transactionManager).commit();
+        verify(transactionManager, never()).abort();
+    }
+
+    @Test
+    void consume_abortsAndRetries_whenHandlerFailsWithTransientError() {
+        UUID orderId = UUID.randomUUID();
+        TransactionManager transactionManager = mock(TransactionManager.class);
+        AtomicBoolean commitSubscribed = new AtomicBoolean();
+        when(producerTemplate.transactionManager()).thenReturn(transactionManager);
+        when(transactionManager.commit())
+                .thenReturn(Mono.empty().doOnSubscribe(ignored -> commitSubscribed.set(true)));
+        when(transactionManager.abort()).thenReturn(Mono.empty());
+        when(consumerTemplate.receiveExactlyOnce(transactionManager))
+                .thenReturn(Flux.just(Flux.just(record(new OrderApprovedEvent(orderId)))));
+        when(orderHistoryService.add(orderId, OrderStatus.APPROVED))
+                .thenReturn(Mono.error(new RuntimeException("db unavailable")));
+
+        Disposable subscription = consumer.consume().subscribe();
+        try {
+            await().atMost(Duration.ofSeconds(2))
+                    .untilAsserted(() -> verify(transactionManager, atLeastOnce()).abort());
+        } finally {
+            subscription.dispose();
+        }
+
+        assertThat(commitSubscribed).isFalse();
     }
 
     private ConsumerRecord<String, Object> record(Object payload) {
