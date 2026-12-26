@@ -38,16 +38,20 @@ spring:
         max.in.flight.requests.per.connection: 5
         enable.idempotence: true
         allow.auto.create.topics: false
+        transaction.timeout.ms: 300000
 
     consumer:
       group-id: payments-ms
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      key-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
 
       properties:
+        spring.deserializer.key.delegate.class: org.apache.kafka.common.serialization.StringDeserializer
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
         spring.json.trusted.packages: com.appsdeveloperblog.core.*
         allow.auto.create.topics: false
         isolation.level: read_committed
+        max.poll.records: 10
 
 remote:
   ccp:
