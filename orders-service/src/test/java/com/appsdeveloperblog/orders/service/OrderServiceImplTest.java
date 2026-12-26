@@ -63,7 +63,7 @@ class OrderServiceImplTest {
         assertThat(placed.getOrderId()).isNotNull();
 
         ArgumentCaptor<OrderCreatedEvent> eventCaptor = ArgumentCaptor.forClass(OrderCreatedEvent.class);
-        verify(kafkaTemplate).send(eq(ORDERS_EVENTS_TOPIC), eventCaptor.capture());
+        verify(kafkaTemplate).send(eq(ORDERS_EVENTS_TOPIC), eq(placed.getOrderId().toString()), eventCaptor.capture());
         assertThat(eventCaptor.getValue().getOrderId()).isEqualTo(placed.getOrderId());
         assertThat(eventCaptor.getValue().getCustomerId()).isEqualTo(customerId);
         assertThat(eventCaptor.getValue().getProductId()).isEqualTo(productId);
@@ -83,7 +83,7 @@ class OrderServiceImplTest {
         assertThat(entity.getStatus()).isEqualTo(OrderStatus.APPROVED);
         verify(orderRepository).save(entity);
         ArgumentCaptor<OrderApprovedEvent> eventCaptor = ArgumentCaptor.forClass(OrderApprovedEvent.class);
-        verify(kafkaTemplate).send(eq(ORDERS_EVENTS_TOPIC), eventCaptor.capture());
+        verify(kafkaTemplate).send(eq(ORDERS_EVENTS_TOPIC), eq(orderId.toString()), eventCaptor.capture());
         assertThat(eventCaptor.getValue().getOrderId()).isEqualTo(orderId);
     }
 
