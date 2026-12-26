@@ -4,15 +4,14 @@ import com.appsdeveloperblog.core.dto.Product;
 import com.appsdeveloperblog.core.exceptions.ProductInsufficientQuantityException;
 import com.appsdeveloperblog.products.dao.jpa.entity.ProductEntity;
 import com.appsdeveloperblog.products.dao.jpa.repository.ProductRepository;
-import org.springframework.beans.BeanUtils;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.util.retry.Retry;
 
-import java.util.List;
-import java.util.Optional;
+import java.util.NoSuchElementException;
 import java.util.UUID;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 @Service
 public class ProductServiceImpl implements ProductService {
@@ -25,62 +24,60 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
-    public Product reserve(Product desiredProduct, UUID orderId) {
-        return IntStream.rangeClosed(1, MAX_RESERVE_ATTEMPTS)
-                .mapToObj(attempt -> attemptReservation(desiredProduct, orderId, attempt))
-                .flatMap(Optional::stream)
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("Reservation attempt produced no result"));
-    }
-
-    private Optional<Product> attemptReservation(Product desiredProduct, UUID orderId, int attempt) {
-        try {
-            return Optional.of(reserveOnce(desiredProduct, orderId));
-        } catch (ObjectOptimisticLockingFailureException e) {
-            if (attempt == MAX_RESERVE_ATTEMPTS) {
-                throw e;
-            }
-            return Optional.empty();
-        }
-    }
-
-    private Product reserveOnce(Product desiredProduct, UUID orderId) {
-        ProductEntity productEntity = productRepository.findById(desiredProduct.getId()).orElseThrow();
-        if (desiredProduct.getQuantity() > productEntity.getQuantity()) {
-            throw new ProductInsufficientQuantityException(productEntity.getId(), orderId);
-        }
-
-        productEntity.setQuantity(productEntity.getQuantity() - desiredProduct.getQuantity());
-        productRepository.save(productEntity);
-
-        var reservedProduct = new Product();
-        BeanUtils.copyProperties(productEntity, reservedProduct);
-        reservedProduct.setQuantity(desiredProduct.getQuantity());
-        return reservedProduct;
+    public Flux<Product> findAll() {
+        return productRepository.findAll().map(this::toProduct);
     }
 
     @Override
-    public void cancelReservation(Product productToCancel, UUID orderId) {
-        ProductEntity productEntity = productRepository.findById(productToCancel.getId()).orElseThrow();
-        productEntity.setQuantity(productEntity.getQuantity() + productToCancel.getQuantity());
-        productRepository.save(productEntity);
+    public Mono<Product> reserve(Product desiredProduct, UUID orderId) {
+        return Mono.defer(() -> reserveOnce(desiredProduct, orderId))
+                .retryWhen(Retry.max(MAX_RESERVE_ATTEMPTS - 1)
+                        .filter(OptimisticLockingFailureException.class::isInstance));
+    }
+
+    private Mono<Product> reserveOnce(Product desiredProduct, UUID orderId) {
+        return productRepository.findById(desiredProduct.getId())
+                .switchIfEmpty(Mono.error(new NoSuchElementException("Product not found: " + desiredProduct.getId())))
+                .flatMap(productEntity -> {
+                    if (desiredProduct.getQuantity() > productEntity.getQuantity()) {
+                        return Mono.error(new ProductInsufficientQuantityException(productEntity.getId(), orderId));
+                    }
+
+                    productEntity.setQuantity(productEntity.getQuantity() - desiredProduct.getQuantity());
+                    return productRepository.save(productEntity)
+                            .map(saved -> toReservedProduct(saved, desiredProduct.getQuantity()));
+                });
     }
 
     @Override
-    public Product save(Product product) {
+    public Mono<Void> cancelReservation(Product productToCancel, UUID orderId) {
+        return productRepository.findById(productToCancel.getId())
+                .switchIfEmpty(Mono.error(new NoSuchElementException("Product not found: " + productToCancel.getId())))
+                .flatMap(productEntity -> {
+                    productEntity.setQuantity(productEntity.getQuantity() + productToCancel.getQuantity());
+                    return productRepository.save(productEntity);
+                })
+                .then();
+    }
+
+    @Override
+    public Mono<Product> save(Product product) {
         ProductEntity productEntity = new ProductEntity();
+        productEntity.setId(UUID.randomUUID());
         productEntity.setName(product.getName());
         productEntity.setPrice(product.getPrice());
         productEntity.setQuantity(product.getQuantity());
-        productRepository.save(productEntity);
 
-        return new Product(productEntity.getId(), product.getName(), product.getPrice(), product.getQuantity());
+        return productRepository.save(productEntity).map(this::toProduct);
     }
 
-    @Override
-    public List<Product> findAll() {
-        return productRepository.findAll().stream()
-                .map(entity -> new Product(entity.getId(), entity.getName(), entity.getPrice(), entity.getQuantity()))
-                .collect(Collectors.toList());
+    private Product toProduct(ProductEntity entity) {
+        return new Product(entity.getId(), entity.getName(), entity.getPrice(), entity.getQuantity());
+    }
+
+    private Product toReservedProduct(ProductEntity entity, Integer quantity) {
+        var product = toProduct(entity);
+        product.setQuantity(quantity);
+        return product;
     }
 }

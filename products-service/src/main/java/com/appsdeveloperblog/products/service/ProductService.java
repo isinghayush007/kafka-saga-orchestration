@@ -1,13 +1,14 @@
 package com.appsdeveloperblog.products.service;
 
 import com.appsdeveloperblog.core.dto.Product;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
-import java.util.List;
 import java.util.UUID;
 
 public interface ProductService {
-    List<Product> findAll();
-    Product reserve(Product desiredProduct, UUID orderId);
-    void cancelReservation(Product productToCancel, UUID orderId);
-    Product save(Product product);
+    Flux<Product> findAll();
+    Mono<Product> reserve(Product desiredProduct, UUID orderId);
+    Mono<Void> cancelReservation(Product productToCancel, UUID orderId);
+    Mono<Product> save(Product product);
 }
