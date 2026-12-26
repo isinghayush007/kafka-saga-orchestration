@@ -33,7 +33,8 @@ class ApplicationConfigTest {
         });
         server.start();
         try {
-            StepVerifier.create(serviceFor(server).process(new BigInteger("123456789"), new BigDecimal("10.00")))
+            StepVerifier.create(serviceFor(server, Duration.ofMillis(250))
+                            .process(new BigInteger("123456789"), new BigDecimal("10.00")))
                     .expectErrorSatisfies(error -> {
                         assertThat(error).isInstanceOf(CreditCardProcessorUnavailableException.class);
                         assertThat(error.getCause()).isInstanceOf(WebClientRequestException.class);
@@ -62,7 +63,8 @@ class ApplicationConfigTest {
         });
         server.start();
         try {
-            StepVerifier.create(serviceFor(server).process(new BigInteger("123456789"), new BigDecimal("10.00")))
+            StepVerifier.create(serviceFor(server, Duration.ofSeconds(5))
+                            .process(new BigInteger("123456789"), new BigDecimal("10.00")))
                     .expectErrorSatisfies(error -> {
                         assertThat(error).isInstanceOf(CreditCardProcessorUnavailableException.class);
                         assertThat(error.getCause()).isInstanceOfSatisfying(
@@ -76,12 +78,12 @@ class ApplicationConfigTest {
         }
     }
 
-    private CreditCardProcessorRemoteServiceImpl serviceFor(HttpServer server) {
+    private CreditCardProcessorRemoteServiceImpl serviceFor(HttpServer server, Duration readTimeout) {
         WebClient webClient = new ApplicationConfig().ccpWebClient(
                 WebClient.builder(),
                 "http://127.0.0.1:" + server.getAddress().getPort(),
                 Duration.ofMillis(250),
-                Duration.ofMillis(250)
+                readTimeout
         );
         return new CreditCardProcessorRemoteServiceImpl(webClient);
     }
