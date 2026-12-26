@@ -5,6 +5,7 @@ import com.appsdeveloperblog.core.exceptions.ProductInsufficientQuantityExceptio
 import com.appsdeveloperblog.products.dao.jpa.entity.ProductEntity;
 import com.appsdeveloperblog.products.dao.jpa.repository.ProductRepository;
 import org.springframework.beans.BeanUtils;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -21,6 +22,18 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public Product reserve(Product desiredProduct, UUID orderId) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return reserveOnce(desiredProduct, orderId);
+            } catch (ObjectOptimisticLockingFailureException e) {
+                if (attempt == 3) {
+                    throw e;
+                }
+            }
+        }
+    }
+
+    private Product reserveOnce(Product desiredProduct, UUID orderId) {
         ProductEntity productEntity = productRepository.findById(desiredProduct.getId()).orElseThrow();
         if (desiredProduct.getQuantity() > productEntity.getQuantity()) {
             throw new ProductInsufficientQuantityException(productEntity.getId(), orderId);
