@@ -25,6 +25,12 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     public Mono<Payment> process(Payment payment) {
+        return paymentRepository.findByOrderId(payment.getOrderId())
+                .map(this::toPayment)
+                .switchIfEmpty(Mono.defer(() -> chargeAndPersist(payment)));
+    }
+
+    private Mono<Payment> chargeAndPersist(Payment payment) {
         BigDecimal totalPrice = payment.getProductPrice()
                 .multiply(new BigDecimal(payment.getProductQuantity()));
 

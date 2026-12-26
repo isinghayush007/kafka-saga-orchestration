@@ -4,7 +4,6 @@ import com.appsdeveloperblog.core.dto.Payment;
 import com.appsdeveloperblog.core.dto.commands.ProcessPaymentCommand;
 import com.appsdeveloperblog.core.dto.events.PaymentFailedEvent;
 import com.appsdeveloperblog.core.dto.events.PaymentProcessedEvent;
-import com.appsdeveloperblog.core.exceptions.CreditCardProcessorUnavailableException;
 import com.appsdeveloperblog.payments.service.PaymentService;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
@@ -81,10 +80,7 @@ public class PaymentsCommandsConsumer implements SmartLifecycle {
 
         return paymentService.process(payment)
                 .flatMap(this::publishProcessedPayment)
-                .onErrorResume(
-                        CreditCardProcessorUnavailableException.class,
-                        e -> publishFailedPayment(command, e)
-                )
+                .onErrorResume(Exception.class, e -> publishFailedPayment(command, e))
                 .then();
     }
 
@@ -102,7 +98,7 @@ public class PaymentsCommandsConsumer implements SmartLifecycle {
 
     private Mono<Void> publishFailedPayment(
             ProcessPaymentCommand command,
-            CreditCardProcessorUnavailableException e
+            Exception e
     ) {
         LOGGER.error(e.getLocalizedMessage(), e);
         PaymentFailedEvent event = new PaymentFailedEvent(

@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -72,6 +73,16 @@ class PaymentsCommandsConsumerTest {
         verify(producerTemplate).send(eq(PAYMENTS_EVENTS_TOPIC), eq(orderId.toString()), eventCaptor.capture());
         assertThat(eventCaptor.getValue().getOrderId()).isEqualTo(orderId);
         assertThat(eventCaptor.getValue().getPaymentId()).isEqualTo(paymentId);
+    }
+
+    @Test
+    void handleRecord_ignoresUnsupportedPayload() {
+        var record = new ConsumerRecord<String, Object>("payments-commands", 0, 0L, "key", null);
+
+        StepVerifier.create(consumer.handleRecord(record))
+                .verifyComplete();
+
+        verifyNoInteractions(producerTemplate);
     }
 
     @Test
