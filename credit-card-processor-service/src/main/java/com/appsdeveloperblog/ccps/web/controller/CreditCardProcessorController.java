@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Mono;
 
 @RestController
 @RequestMapping("ccp")
@@ -14,7 +15,7 @@ public class CreditCardProcessorController {
 
     @PostMapping("/process")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public void processCreditCard(@RequestBody @Valid CreditCardProcessRequest request) {
-        LOGGER.info("Processing request: {}", request);
+    public Mono<Void> processCreditCard(@RequestBody @Valid CreditCardProcessRequest request) {
+        return Mono.fromRunnable(() -> LOGGER.info("Processing request: {}", request));
     }
 }
