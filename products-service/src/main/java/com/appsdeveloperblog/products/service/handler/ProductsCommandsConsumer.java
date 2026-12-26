@@ -21,17 +21,23 @@ import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Component
 public class ProductsCommandsConsumer implements SmartLifecycle {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ProductsCommandsConsumer.class);
+    private static final String KEY_DESERIALIZATION_EXCEPTION_HEADER = "springDeserializerExceptionKey";
+    private static final String VALUE_DESERIALIZATION_EXCEPTION_HEADER = "springDeserializerExceptionValue";
 
     private final ReactiveKafkaConsumerTemplate<String, Object> consumerTemplate;
     private final ReactiveKafkaProducerTemplate<String, Object> producerTemplate;
     private final ProductService productService;
     private final String productEventsTopicName;
+    private final String productCommandsDlqTopicName;
 
     private final AtomicBoolean running = new AtomicBoolean();
     private Disposable subscription;
@@ -40,12 +46,14 @@ public class ProductsCommandsConsumer implements SmartLifecycle {
             ReactiveKafkaConsumerTemplate<String, Object> consumerTemplate,
             ReactiveKafkaProducerTemplate<String, Object> producerTemplate,
             ProductService productService,
-            @Value("${products.events.topic.name}") String productEventsTopicName
+            @Value("${products.events.topic.name}") String productEventsTopicName,
+            @Value("${products.commands.dlq.topic.name}") String productCommandsDlqTopicName
     ) {
         this.consumerTemplate = consumerTemplate;
         this.producerTemplate = producerTemplate;
         this.productService = productService;
         this.productEventsTopicName = productEventsTopicName;
+        this.productCommandsDlqTopicName = productCommandsDlqTopicName;
     }
 
     Flux<Void> consume() {
@@ -68,21 +76,29 @@ public class ProductsCommandsConsumer implements SmartLifecycle {
     }
 
     Mono<Void> handleRecord(ConsumerRecord<String, Object> record) {
+        if (hasDeserializationFailure(record)) {
+            return sendToDlq(record, "deserialization failure");
+        }
         if (record.value() instanceof ReserveProductCommand command) {
             return reserveProduct(command);
         }
         if (record.value() instanceof CancelProductReservationCommand command) {
-            return cancelReservation(command);
+            return cancelReservation(record, command);
         }
-        LOGGER.warn("Ignoring unsupported product command payload: {}", record.value());
-        return Mono.empty();
+        LOGGER.warn("Unsupported product command payload: {}", record.value());
+        return sendToDlq(record, "unsupported payload");
+    }
+
+    private boolean hasDeserializationFailure(ConsumerRecord<String, Object> record) {
+        return record.headers().lastHeader(KEY_DESERIALIZATION_EXCEPTION_HEADER) != null
+                || record.headers().lastHeader(VALUE_DESERIALIZATION_EXCEPTION_HEADER) != null;
     }
 
     private Mono<Void> reserveProduct(ReserveProductCommand command) {
         Product desiredProduct = new Product(command.getProductId(), command.getProductQuantity());
         return productService.reserve(desiredProduct, command.getOrderId())
+                .onErrorResume(Exception.class, e -> publishFailed(command, e).then(Mono.<Product>empty()))
                 .flatMap(reservedProduct -> publishReserved(command, reservedProduct))
-                .onErrorResume(Exception.class, e -> publishFailed(command, e))
                 .then();
     }
 
@@ -106,10 +122,19 @@ public class ProductsCommandsConsumer implements SmartLifecycle {
         return producerTemplate.send(productEventsTopicName, command.getOrderId().toString(), event).then();
     }
 
-    private Mono<Void> cancelReservation(CancelProductReservationCommand command) {
+    private Mono<Void> cancelReservation(
+            ConsumerRecord<String, Object> record,
+            CancelProductReservationCommand command
+    ) {
         Product productToCancel = new Product(command.getProductId(), command.getProductQuantity());
         return productService.cancelReservation(productToCancel, command.getOrderId())
-                .then(publishCancelled(command));
+                .then(Mono.defer(() -> publishCancelled(command)))
+                .onErrorResume(ProductsCommandsConsumer::isPermanent,
+                        e -> sendToDlq(record, "cancel failed: " + e.getLocalizedMessage()));
+    }
+
+    private static boolean isPermanent(Throwable error) {
+        return error instanceof NoSuchElementException || error instanceof IllegalArgumentException;
     }
 
     private Mono<Void> publishCancelled(CancelProductReservationCommand command) {
@@ -118,6 +143,19 @@ public class ProductsCommandsConsumer implements SmartLifecycle {
                 command.getOrderId()
         );
         return producerTemplate.send(productEventsTopicName, command.getOrderId().toString(), event).then();
+    }
+
+    private Mono<Void> sendToDlq(ConsumerRecord<String, Object> record, String reason) {
+        LOGGER.error("Routing product command to DLQ: topic={}, partition={}, offset={}, reason={}",
+                record.topic(), record.partition(), record.offset(), reason);
+        Map<String, Object> deadLetter = new LinkedHashMap<>();
+        deadLetter.put("reason", reason);
+        deadLetter.put("originalTopic", record.topic());
+        deadLetter.put("partition", record.partition());
+        deadLetter.put("offset", record.offset());
+        deadLetter.put("payloadType", record.value() == null ? null : record.value().getClass().getName());
+        deadLetter.put("payload", record.value());
+        return producerTemplate.send(productCommandsDlqTopicName, record.key(), deadLetter).then();
     }
 
     @Override

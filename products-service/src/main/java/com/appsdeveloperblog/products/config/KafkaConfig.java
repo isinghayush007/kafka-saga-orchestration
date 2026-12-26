@@ -11,12 +11,22 @@ public class KafkaConfig {
 
     @Value("${products.events.topic.name}")
     private String productsEventsTopicName;
+    @Value("${products.commands.dlq.topic.name}")
+    private String productsCommandsDlqTopicName;
     private final static Integer TOPIC_REPLICATION_FACTOR = 3;
     private final static Integer TOPIC_PARTITIONS = 3;
 
     @Bean
     NewTopic createProductsEventTopic() {
         return TopicBuilder.name(productsEventsTopicName)
+                .partitions(TOPIC_PARTITIONS)
+                .replicas(TOPIC_REPLICATION_FACTOR)
+                .build();
+    }
+
+    @Bean
+    NewTopic createProductsCommandsDlqTopic() {
+        return TopicBuilder.name(productsCommandsDlqTopicName)
                 .partitions(TOPIC_PARTITIONS)
                 .replicas(TOPIC_REPLICATION_FACTOR)
                 .build();
