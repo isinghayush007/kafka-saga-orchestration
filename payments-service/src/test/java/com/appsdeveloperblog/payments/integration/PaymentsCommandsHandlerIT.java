@@ -42,7 +42,6 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 
 @SpringBootTest
@@ -135,15 +134,18 @@ class PaymentsCommandsHandlerIT {
         assertThat(event.get("paymentId").asText()).isNotBlank();
 
         Mockito.verify(ccpRemoteService).process(any(BigInteger.class), any(BigDecimal.class));
-        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
-                StepVerifier.create(paymentRepository.findAll()
-                                .filter(p -> orderId.equals(p.getOrderId()) && productId.equals(p.getProductId())))
-                        .assertNext(saved -> {
-                            assertThat(saved.getId()).isNotNull();
-                            assertThat(saved.getProductPrice()).isEqualByComparingTo(new BigDecimal("29.99"));
-                            assertThat(saved.getProductQuantity()).isEqualTo(2);
-                        })
-                        .verifyComplete());
+
+        // The event must reference the already-committed row, not just any row for this order/product.
+        UUID paymentId = UUID.fromString(event.get("paymentId").asText());
+        StepVerifier.create(paymentRepository.findById(paymentId))
+                .assertNext(saved -> {
+                    assertThat(saved.getId()).isEqualTo(paymentId);
+                    assertThat(saved.getOrderId()).isEqualTo(orderId);
+                    assertThat(saved.getProductId()).isEqualTo(productId);
+                    assertThat(saved.getProductPrice()).isEqualByComparingTo(new BigDecimal("29.99"));
+                    assertThat(saved.getProductQuantity()).isEqualTo(2);
+                })
+                .verifyComplete();
     }
 
     @Test
