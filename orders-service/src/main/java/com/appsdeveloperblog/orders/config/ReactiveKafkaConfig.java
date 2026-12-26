@@ -16,7 +16,7 @@ import java.util.List;
 public class ReactiveKafkaConfig {
 
     @Bean
-    ReactiveKafkaProducerTemplate<String, Object> reactiveKafkaProducerTemplate(KafkaProperties kafkaProperties) {
+    ReactiveKafkaProducerTemplate<String, Object> ordersConsumerProducerTemplate(KafkaProperties kafkaProperties) {
         var producerProperties = kafkaProperties.buildProducerProperties();
         String prefix = kafkaProperties.getProducer().getTransactionIdPrefix() == null
                 ? "orders-tx-"
@@ -26,6 +26,13 @@ public class ReactiveKafkaConfig {
                 ProducerConfig.TRANSACTIONAL_ID_CONFIG,
                 prefix + "orders-reactive"
         );
+        return new ReactiveKafkaProducerTemplate<>(SenderOptions.create(producerProperties));
+    }
+
+    @Bean
+    ReactiveKafkaProducerTemplate<String, Object> ordersHttpProducerTemplate(KafkaProperties kafkaProperties) {
+        var producerProperties = kafkaProperties.buildProducerProperties();
+        producerProperties.remove(ProducerConfig.TRANSACTIONAL_ID_CONFIG);
         return new ReactiveKafkaProducerTemplate<>(SenderOptions.create(producerProperties));
     }
 
