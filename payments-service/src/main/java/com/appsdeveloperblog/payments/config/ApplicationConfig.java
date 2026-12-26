@@ -14,8 +14,8 @@ public class ApplicationConfig {
     @Bean
     public RestTemplate ccpRestTemplate(
             RestTemplateBuilder restTemplateBuilder,
-            @Value("${remote.ccp.connect-timeout:2s}") Duration connectTimeout,
-            @Value("${remote.ccp.read-timeout:5s}") Duration readTimeout
+            @Value("${remote.ccp.connect-timeout:2000}") Duration connectTimeout,
+            @Value("${remote.ccp.read-timeout:5000}") Duration readTimeout
     ) {
         return restTemplateBuilder
                 .setConnectTimeout(connectTimeout)
