@@ -10,13 +10,13 @@ services by exchanging commands and events over Kafka, with compensating actions
 
 | Service | Port | Responsibility |
 |---|---|---|
-| `orders-service` | `8080` | Order aggregate + saga orchestrator (`OrderSaga`) |
+| `orders-service` | `8080` | Order aggregate + saga orchestrator (`OrdersKafkaConsumer`) |
 | `products-service` | `8081` | Product catalog + inventory reservation |
 | `payments-service` | `8082` | Payment processing (calls `credit-card-processor-service`) |
 | `credit-card-processor-service` | `8084` | Mock credit card processor (REST only, no Kafka) |
 | `core` | — | Shared library: commands, events, DTOs used by all services |
 
-Each service (except `credit-card-processor-service`) has its own embedded H2 database.
+Each service (except `credit-card-processor-service`) has its own embedded H2 database accessed through R2DBC. The HTTP layer uses Spring WebFlux, and the Kafka consumers/producers use reactor-kafka.
 
 ## Saga flow
 
@@ -26,7 +26,7 @@ POST /orders
      ▼
 orders-service: create order (DB) ──▶ OrderCreatedEvent ──┐
                                                             ▼
-                                          OrderSaga: ReserveProductCommand
+                                          OrdersKafkaConsumer: ReserveProductCommand
                                                             │
                                                             ▼
                               products-service: reserve stock (DB)
@@ -35,7 +35,7 @@ orders-service: create order (DB) ──▶ OrderCreatedEvent ──┐
                                                             │
                      ┌──────────────────────────────────────┘
                      ▼
-   OrderSaga: ProcessPaymentCommand           OrderSaga: RejectOrderCommand
+   OrdersKafkaConsumer: ProcessPaymentCommand           OrdersKafkaConsumer: RejectOrderCommand
                      │                                     │
                      ▼                                     ▼
    payments-service: charge card (via CCP)      orders-service: order REJECTED
@@ -43,7 +43,7 @@ orders-service: create order (DB) ──▶ OrderCreatedEvent ──┐
    └─ failure ──▶ PaymentFailedEvent
          │                    │
          ▼                    ▼
-OrderSaga: ApproveOrderCommand   OrderSaga: CancelProductReservationCommand
+OrdersKafkaConsumer: ApproveOrderCommand   OrdersKafkaConsumer: CancelProductReservationCommand
          │                              │
          ▼                              ▼
 orders-service: order APPROVED   products-service: release stock
@@ -52,13 +52,13 @@ orders-service: order APPROVED   products-service: release stock
                               ProductReservationCancelledEvent
                                         │
                                         ▼
-                        OrderSaga: RejectOrderCommand
+                        OrdersKafkaConsumer: RejectOrderCommand
                                         │
                                         ▼
                         orders-service: order REJECTED
 ```
 
-`OrderSaga` (in `orders-service`) is the single orchestrator: it consumes every domain event
+`OrdersKafkaConsumer` (in `orders-service`) is the single orchestrator: it consumes every domain event
 (`orders-events`, `products-events`, `payments-events`) and reacts by publishing the next command,
 including compensating commands when a step fails downstream.
 
@@ -66,34 +66,31 @@ including compensating commands when a step fails downstream.
 
 | Topic | Producer | Consumer |
 |---|---|---|
-| `orders-events` | orders-service | orders-service (`OrderSaga`) |
-| `orders-commands` | orders-service (`OrderSaga`) | orders-service |
-| `products-commands` | orders-service (`OrderSaga`) | products-service |
-| `products-events` | products-service | orders-service (`OrderSaga`) |
-| `payments-commands` | orders-service (`OrderSaga`) | payments-service |
-| `payments-events` | payments-service | orders-service (`OrderSaga`) |
+| `orders-events` | orders-service | orders-service (`OrdersKafkaConsumer`) |
+| `orders-commands` | orders-service (`OrdersKafkaConsumer`) | orders-service |
+| `products-commands` | orders-service (`OrdersKafkaConsumer`) | products-service |
+| `products-events` | products-service | orders-service (`OrdersKafkaConsumer`) |
+| `payments-commands` | orders-service (`OrdersKafkaConsumer`) | payments-service |
+| `payments-events` | payments-service | orders-service (`OrdersKafkaConsumer`) |
 
 ## Delivery guarantees
 
 - **Idempotent producers** on every service: `acks: all`, `enable.idempotence: true`,
   `max.in.flight.requests.per.connection: 5` — safe against broker-side duplicate writes on retry.
-- **Transactional producers**: `spring.kafka.producer.transaction-id-prefix` is set per service,
-  which Spring Boot auto-wires into a `KafkaTransactionManager` on the listener container factory.
-  Every `@KafkaListener` that consumes-and-produces (`OrderSaga`, `ProductCommandsHandler`,
-  `PaymentsCommandsHandler`) gets container-managed transactions for free: the consumer offset
-  commit and the outgoing produce are atomic.
+- **Reactive Kafka consumers/producers**: each service uses reactor-kafka's
+  `receiveExactlyOnce(transactionManager)` with a transactional `ReactiveKafkaProducerTemplate`.
+  The consumer offset commit and the outgoing produce are committed in one Kafka transaction per
+  batch. `OrdersKafkaConsumer`, `ProductsCommandsConsumer`, and `PaymentsCommandsConsumer` replace
+  the old `@KafkaListener` handlers.
 - **`isolation.level: read_committed`** on all consumers, so nothing downstream ever reads a
   message from an aborted/uncommitted producer transaction.
-- `orders-service`'s `KafkaTemplate` has `allowNonTransactional(true)` set, because
-  `OrderServiceImpl.placeOrder()` is a REST-triggered, produce-only path with no active Kafka
-  transaction (there's no consumer offset to tie it to) — this permits that one path to send
-  without needing an ambient transaction, while listener-driven sends still use their
-  container-managed transaction.
-- The DB write and the Kafka produce inside a listener are **not** chained into one atomic
-  transaction (no `ChainedKafkaTransactionManager`) — that mechanism is deprecated and only
-  best-effort, not truly atomic. Any rare divergence is handled the idiomatic saga way: via the
-  compensating events already in the flow (`PaymentFailedEvent`, `ProductReservationFailedEvent`,
-  `ProductReservationCancelledEvent`).
+- `orders-service` uses a separate non-transactional reactive producer for the REST-triggered
+  `OrderServiceImpl.placeOrder()` path, because there is no consumer offset to tie it to. Saga
+  consumers use their own transactional producer.
+- The DB write and the Kafka produce inside a consumer are **not** chained into one atomic
+  transaction. Any rare divergence is handled the idiomatic saga way: via compensating events
+  (`PaymentFailedEvent`, `ProductReservationFailedEvent`, `ProductReservationCancelledEvent`) and
+  idempotency checks in the consumers.
 
 ## Running locally
 
