@@ -8,8 +8,9 @@ import jakarta.validation.Valid;
 import org.springframework.beans.BeanUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 @RestController
 @RequestMapping("/products")
@@ -22,19 +23,22 @@ public class ProductsController {
 
     @GetMapping
     @ResponseStatus(HttpStatus.OK)
-    public List<Product> findAll() {
-        return productService.findAll();
+    public Flux<Product> findAll() {
+        return Flux.defer(() -> Flux.fromIterable(productService.findAll()))
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public ProductCreationResponse save(@RequestBody @Valid ProductCreationRequest request) {
-        var product = new Product();
-        BeanUtils.copyProperties(request, product);
-        Product result = productService.save(product);
+    public Mono<ProductCreationResponse> save(@RequestBody @Valid ProductCreationRequest request) {
+        return Mono.fromCallable(() -> {
+            var product = new Product();
+            BeanUtils.copyProperties(request, product);
+            Product result = productService.save(product);
 
-        var productCreationResponse = new ProductCreationResponse();
-        BeanUtils.copyProperties(result, productCreationResponse);
-        return productCreationResponse;
+            var productCreationResponse = new ProductCreationResponse();
+            BeanUtils.copyProperties(result, productCreationResponse);
+            return productCreationResponse;
+        }).subscribeOn(Schedulers.boundedElastic());
     }
 }
