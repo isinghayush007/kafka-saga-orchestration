@@ -42,7 +42,7 @@ public class OrderHistoryServiceImpl implements OrderHistoryService {
         orderHistory.setId(entity.getId());
         orderHistory.setOrderId(entity.getOrderId());
         orderHistory.setStatus(entity.getStatus());
-        orderHistory.setCreatedAt(Timestamp.valueOf(entity.getCreatedAt()));
+        orderHistory.setCreatedAt(entity.getCreatedAt() == null ? null : Timestamp.valueOf(entity.getCreatedAt()));
         return orderHistory;
     }
 }

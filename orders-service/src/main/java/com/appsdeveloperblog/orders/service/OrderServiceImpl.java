@@ -37,17 +37,14 @@ public class OrderServiceImpl implements OrderService {
         entity.setProductQuantity(order.getProductQuantity());
         entity.setStatus(OrderStatus.CREATED);
 
-        return orderRepository.save(entity)
-                .map(saved -> {
-                    OrderCreatedEvent event = new OrderCreatedEvent(
-                            saved.getId(),
-                            saved.getProductId(),
-                            saved.getCustomerId(),
-                            saved.getProductQuantity()
-                    );
-                    kafkaTemplate.send(ordersEventsTopicName, saved.getId().toString(), event);
-                    return toOrder(saved);
-                });
+        return Mono.create(sink -> orderRepository.save(entity)
+                .subscribe(
+                        saved -> {
+                            publishOrderCreated(saved);
+                            sink.success(toOrder(saved));
+                        },
+                        sink::error
+                ));
     }
 
     @Override
@@ -67,6 +64,16 @@ public class OrderServiceImpl implements OrderService {
                     orderEntity.setStatus(status);
                     return orderRepository.save(orderEntity);
                 });
+    }
+
+    private void publishOrderCreated(OrderEntity entity) {
+        OrderCreatedEvent event = new OrderCreatedEvent(
+                entity.getId(),
+                entity.getProductId(),
+                entity.getCustomerId(),
+                entity.getProductQuantity()
+        );
+        kafkaTemplate.send(ordersEventsTopicName, entity.getId().toString(), event);
     }
 
     private Order toOrder(OrderEntity entity) {
