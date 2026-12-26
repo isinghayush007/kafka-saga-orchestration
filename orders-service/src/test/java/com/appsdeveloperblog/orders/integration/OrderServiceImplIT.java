@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.KafkaContainer;
@@ -58,9 +57,6 @@ class OrderServiceImplIT {
 
     @Autowired
     private OrderHistoryService orderHistoryService;
-
-    @Autowired
-    private KafkaTemplate<String, Object> kafkaTemplate;
 
     @Value("${orders.events.topic.name}")
     private String ordersEventsTopic;
@@ -123,12 +119,12 @@ class OrderServiceImplIT {
         assertThat(createdEvent.get("customerId").asText()).isEqualTo(customerId.toString());
         assertThat(createdEvent.get("productQuantity").asInt()).isEqualTo(3);
 
-        // OrderSaga consumed that event (read_committed) and produced a ReserveProductCommand
+        // OrdersKafkaConsumer consumed that event (read_committed) and produced a ReserveProductCommand
         JsonNode reserveCommand = awaitJsonForOrder(productsCommandsTopic, orderId);
         assertThat(reserveCommand.get("productId").asText()).isEqualTo(productId.toString());
         assertThat(reserveCommand.get("productQuantity").asInt()).isEqualTo(3);
 
-        // OrderSaga recorded CREATED history
+        // OrdersKafkaConsumer recorded CREATED history
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                 StepVerifier.create(orderHistoryService.findByOrderId(orderId))
                         .expectNextMatches(h -> h.getStatus() == OrderStatus.CREATED)

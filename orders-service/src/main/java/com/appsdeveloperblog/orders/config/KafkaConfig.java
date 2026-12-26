@@ -5,8 +5,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
-import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.kafka.core.ProducerFactory;
 
 @Configuration
 public class KafkaConfig {
@@ -17,6 +15,9 @@ public class KafkaConfig {
     @Value("${orders.commands.topic.name}")
     private String ordersCommandsTopicName;
 
+    @Value("${orders.commands.dlq.topic.name}")
+    private String ordersCommandsDlqTopicName;
+
     @Value("${products.commands.topic.name}")
     private String productsCommandsTopicName;
 
@@ -25,13 +26,6 @@ public class KafkaConfig {
 
     private final static Integer TOPIC_REPLICATION_FACTOR = 3;
     private final static Integer TOPIC_PARTITIONS = 3;
-
-    @Bean
-    KafkaTemplate<String, Object> kafkaTemplate(ProducerFactory<String, Object> producerFactory) {
-        KafkaTemplate<String, Object> kafkaTemplate = new KafkaTemplate<>(producerFactory);
-        kafkaTemplate.setAllowNonTransactional(true);
-        return kafkaTemplate;
-    }
 
     @Bean
     NewTopic createOrdersEventsTopic() {
@@ -60,6 +54,14 @@ public class KafkaConfig {
     @Bean
     NewTopic createPaymentsCommandsTopic() {
         return TopicBuilder.name(paymentsCommandsTopicName)
+                .partitions(TOPIC_PARTITIONS)
+                .replicas(TOPIC_REPLICATION_FACTOR)
+                .build();
+    }
+
+    @Bean
+    NewTopic createOrdersCommandsDlqTopic() {
+        return TopicBuilder.name(ordersCommandsDlqTopicName)
                 .partitions(TOPIC_PARTITIONS)
                 .replicas(TOPIC_REPLICATION_FACTOR)
                 .build();

@@ -5,26 +5,28 @@ import com.appsdeveloperblog.core.dto.events.OrderCreatedEvent;
 import com.appsdeveloperblog.core.types.OrderStatus;
 import com.appsdeveloperblog.orders.dao.jpa.entity.OrderEntity;
 import com.appsdeveloperblog.orders.dao.jpa.repository.OrderRepository;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.core.reactive.ReactiveKafkaProducerTemplate;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
+import reactor.kafka.sender.SenderRecord;
 
 import java.util.UUID;
 
 @Service
 public class OrderServiceImpl implements OrderService {
     private final OrderRepository orderRepository;
-    private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final ReactiveKafkaProducerTemplate<String, Object> reactiveKafkaProducerTemplate;
     private final String ordersEventsTopicName;
 
     public OrderServiceImpl(
             OrderRepository orderRepository,
-            KafkaTemplate<String, Object> kafkaTemplate,
+            ReactiveKafkaProducerTemplate<String, Object> reactiveKafkaProducerTemplate,
             @Value("${orders.events.topic.name}") String ordersEventsTopicName
     ) {
         this.orderRepository = orderRepository;
-        this.kafkaTemplate = kafkaTemplate;
+        this.reactiveKafkaProducerTemplate = reactiveKafkaProducerTemplate;
         this.ordersEventsTopicName = ordersEventsTopicName;
     }
 
@@ -73,7 +75,13 @@ public class OrderServiceImpl implements OrderService {
                 entity.getCustomerId(),
                 entity.getProductQuantity()
         );
-        kafkaTemplate.send(ordersEventsTopicName, entity.getId().toString(), event);
+        ProducerRecord<String, Object> record = new ProducerRecord<>(
+                ordersEventsTopicName,
+                entity.getId().toString(),
+                event
+        );
+        reactiveKafkaProducerTemplate.sendTransactionally(SenderRecord.create(record, null))
+                .subscribe();
     }
 
     private Order toOrder(OrderEntity entity) {
