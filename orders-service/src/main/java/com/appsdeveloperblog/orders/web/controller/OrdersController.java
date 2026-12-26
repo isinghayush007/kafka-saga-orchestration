@@ -10,8 +10,10 @@ import jakarta.validation.Valid;
 import org.springframework.beans.BeanUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
-import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -28,23 +30,27 @@ public class OrdersController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public CreateOrderResponse placeOrder(@RequestBody @Valid CreateOrderRequest request) {
-        var order = new Order();
-        BeanUtils.copyProperties(request, order);
-        Order createdOrder = orderService.placeOrder(order);
+    public Mono<CreateOrderResponse> placeOrder(@RequestBody @Valid CreateOrderRequest request) {
+        return Mono.fromCallable(() -> {
+            var order = new Order();
+            BeanUtils.copyProperties(request, order);
+            Order createdOrder = orderService.placeOrder(order);
 
-        var response = new CreateOrderResponse();
-        BeanUtils.copyProperties(createdOrder, response);
-        return response;
+            var response = new CreateOrderResponse();
+            BeanUtils.copyProperties(createdOrder, response);
+            return response;
+        }).subscribeOn(Schedulers.boundedElastic());
     }
 
     @GetMapping("/{orderId}/history")
     @ResponseStatus(HttpStatus.OK)
-    public List<OrderHistoryResponse> getOrderHistory(@PathVariable UUID orderId) {
-        return orderHistoryService.findByOrderId(orderId).stream().map(orderHistory -> {
-            OrderHistoryResponse orderHistoryResponse = new OrderHistoryResponse();
-            BeanUtils.copyProperties(orderHistory, orderHistoryResponse);
-            return orderHistoryResponse;
-        }).toList();
+    public Flux<OrderHistoryResponse> getOrderHistory(@PathVariable UUID orderId) {
+        return Flux.defer(() -> Flux.fromIterable(orderHistoryService.findByOrderId(orderId))
+                .map(orderHistory -> {
+                    OrderHistoryResponse orderHistoryResponse = new OrderHistoryResponse();
+                    BeanUtils.copyProperties(orderHistory, orderHistoryResponse);
+                    return orderHistoryResponse;
+                }))
+                .subscribeOn(Schedulers.boundedElastic());
     }
 }
