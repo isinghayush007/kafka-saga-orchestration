@@ -27,6 +27,7 @@ import org.springframework.kafka.support.serializer.JsonSerializer;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 import org.testcontainers.containers.KafkaContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -135,8 +136,14 @@ class PaymentsCommandsHandlerIT {
 
         Mockito.verify(ccpRemoteService).process(any(BigInteger.class), any(BigDecimal.class));
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
-                assertThat(paymentRepository.findAll())
-                        .anyMatch(p -> orderId.equals(p.getOrderId()) && productId.equals(p.getProductId())));
+                StepVerifier.create(paymentRepository.findAll()
+                                .filter(p -> orderId.equals(p.getOrderId()) && productId.equals(p.getProductId())))
+                        .assertNext(saved -> {
+                            assertThat(saved.getId()).isNotNull();
+                            assertThat(saved.getProductPrice()).isEqualByComparingTo(new BigDecimal("29.99"));
+                            assertThat(saved.getProductQuantity()).isEqualTo(2);
+                        })
+                        .verifyComplete());
     }
 
     @Test
@@ -154,7 +161,7 @@ class PaymentsCommandsHandlerIT {
         assertThat(event.get("productQuantity").asInt()).isEqualTo(2);
         assertThat(event.has("paymentId")).isFalse();
 
-        assertThat(paymentRepository.findAll())
-                .noneMatch(p -> orderId.equals(p.getOrderId()));
+        StepVerifier.create(paymentRepository.findAll().filter(p -> orderId.equals(p.getOrderId())))
+                .verifyComplete();
     }
 }

@@ -46,20 +46,27 @@ class PaymentServiceImplTest {
         UUID productId = UUID.randomUUID();
         Payment payment = new Payment(orderId, productId, new BigDecimal("29.99"), 3);
         when(ccpRemoteService.process(any(BigInteger.class), any(BigDecimal.class))).thenReturn(Mono.empty());
-        when(paymentRepository.save(any(PaymentEntity.class))).thenAnswer(invocation -> {
-            PaymentEntity entity = invocation.getArgument(0);
-            entity.setId(UUID.randomUUID());
-            return entity;
-        });
+        when(paymentRepository.save(any(PaymentEntity.class)))
+                .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
 
         StepVerifier.create(paymentService.process(payment))
                 .assertNext(processed -> {
                     assertThat(processed.getId()).isNotNull();
                     assertThat(processed.getOrderId()).isEqualTo(orderId);
                     assertThat(processed.getProductId()).isEqualTo(productId);
+                    assertThat(processed.getProductPrice()).isEqualByComparingTo(new BigDecimal("29.99"));
                     assertThat(processed.getProductQuantity()).isEqualTo(3);
                 })
                 .verifyComplete();
+
+        ArgumentCaptor<PaymentEntity> savedPaymentCaptor = ArgumentCaptor.forClass(PaymentEntity.class);
+        verify(paymentRepository).save(savedPaymentCaptor.capture());
+        PaymentEntity savedPayment = savedPaymentCaptor.getValue();
+        assertThat(savedPayment.getId()).isNotNull();
+        assertThat(savedPayment.getOrderId()).isEqualTo(orderId);
+        assertThat(savedPayment.getProductId()).isEqualTo(productId);
+        assertThat(savedPayment.getProductPrice()).isEqualByComparingTo(new BigDecimal("29.99"));
+        assertThat(savedPayment.getProductQuantity()).isEqualTo(3);
 
         ArgumentCaptor<BigDecimal> amountCaptor = ArgumentCaptor.forClass(BigDecimal.class);
         verify(ccpRemoteService).process(eq(new BigInteger(PaymentServiceImpl.SAMPLE_CREDIT_CARD_NUMBER)), amountCaptor.capture());
