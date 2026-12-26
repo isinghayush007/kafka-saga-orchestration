@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.util.UUID;
 
@@ -38,7 +39,8 @@ public class OrdersController {
                     var response = new CreateOrderResponse();
                     BeanUtils.copyProperties(createdOrder, response);
                     return response;
-                });
+                })
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     @GetMapping("/{orderId}/history")
@@ -49,6 +51,7 @@ public class OrdersController {
                     OrderHistoryResponse orderHistoryResponse = new OrderHistoryResponse();
                     BeanUtils.copyProperties(orderHistory, orderHistoryResponse);
                     return orderHistoryResponse;
-                });
+                })
+                .subscribeOn(Schedulers.boundedElastic());
     }
 }

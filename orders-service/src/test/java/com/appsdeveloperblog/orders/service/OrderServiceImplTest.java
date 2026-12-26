@@ -15,9 +15,11 @@ import org.springframework.kafka.core.KafkaTemplate;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.time.Duration;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -72,6 +74,23 @@ class OrderServiceImplTest {
         assertThat(eventCaptor.getValue().getCustomerId()).isEqualTo(customerId);
         assertThat(eventCaptor.getValue().getProductId()).isEqualTo(productId);
         assertThat(eventCaptor.getValue().getProductQuantity()).isEqualTo(3);
+    }
+
+    @Test
+    void placeOrder_publishesEventEvenIfSubscriberCancelsAfterSaveStarts() {
+        UUID customerId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        Order requested = new Order(customerId, productId, 3, null);
+        when(orderRepository.save(any(OrderEntity.class)))
+                .thenAnswer(invocation -> Mono.just(invocation.getArgument(0))
+                        .delayElement(Duration.ofMillis(100)));
+
+        StepVerifier.create(orderService.placeOrder(requested))
+                .thenCancel()
+                .verify();
+
+        await().atMost(Duration.ofSeconds(1)).untilAsserted(() ->
+                verify(kafkaTemplate).send(eq(ORDERS_EVENTS_TOPIC), any(), any(OrderCreatedEvent.class)));
     }
 
     @Test
