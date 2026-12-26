@@ -17,9 +17,6 @@ spring:
       schema-locations: classpath:schema.sql
 
   kafka:
-    admin:
-      auto-create: false
-
     bootstrap-servers:
       - localhost:9092
       - localhost:9094
