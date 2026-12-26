@@ -9,6 +9,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import java.math.BigDecimal;
 import java.util.NoSuchElementException;
@@ -18,6 +19,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -57,6 +59,25 @@ class ProductServiceImplTest {
         assertThat(reserved.getId()).isEqualTo(productId);
         assertThat(reserved.getPrice()).isEqualTo(new BigDecimal("29.99"));
         verify(productRepository).save(entity);
+    }
+
+    @Test
+    void reserve_retriesWithFreshStock_whenFirstSaveHasOptimisticLockConflict() {
+        UUID productId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        ProductEntity first = entityWith(productId, "Wireless Mouse", new BigDecimal("29.99"), 10);
+        ProductEntity second = entityWith(productId, "Wireless Mouse", new BigDecimal("29.99"), 10);
+        when(productRepository.findById(productId)).thenReturn(Optional.of(first), Optional.of(second));
+        when(productRepository.save(first))
+                .thenThrow(new ObjectOptimisticLockingFailureException(ProductEntity.class, productId));
+        when(productRepository.save(second)).thenReturn(second);
+
+        Product reserved = productService.reserve(new Product(productId, 5), orderId);
+
+        assertThat(reserved.getQuantity()).isEqualTo(5);
+        verify(productRepository, times(2)).findById(productId);
+        verify(productRepository).save(first);
+        verify(productRepository).save(second);
     }
 
     @Test
