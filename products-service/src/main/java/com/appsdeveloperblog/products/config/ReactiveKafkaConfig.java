@@ -11,7 +11,6 @@ import reactor.kafka.receiver.ReceiverOptions;
 import reactor.kafka.sender.SenderOptions;
 
 import java.util.List;
-import java.util.UUID;
 
 @Configuration
 public class ReactiveKafkaConfig {
@@ -22,9 +21,10 @@ public class ReactiveKafkaConfig {
         String prefix = kafkaProperties.getProducer().getTransactionIdPrefix() == null
                 ? "products-tx-"
                 : kafkaProperties.getProducer().getTransactionIdPrefix();
+        // ponytail: stable transactional id for a single instance; add a per-instance suffix when scaling out.
         producerProperties.put(
                 ProducerConfig.TRANSACTIONAL_ID_CONFIG,
-                prefix + "reactive-" + UUID.randomUUID()
+                prefix + "products-reactive"
         );
         return new ReactiveKafkaProducerTemplate<>(SenderOptions.create(producerProperties));
     }

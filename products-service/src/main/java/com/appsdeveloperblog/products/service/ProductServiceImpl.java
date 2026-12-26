@@ -3,9 +3,12 @@ package com.appsdeveloperblog.products.service;
 import com.appsdeveloperblog.core.dto.Product;
 import com.appsdeveloperblog.core.exceptions.ProductInsufficientQuantityException;
 import com.appsdeveloperblog.products.dao.jpa.entity.ProductEntity;
+import com.appsdeveloperblog.products.dao.jpa.entity.ProductReservationEntity;
 import com.appsdeveloperblog.products.dao.jpa.repository.ProductRepository;
+import com.appsdeveloperblog.products.dao.jpa.repository.ProductReservationRepository;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
@@ -15,12 +18,23 @@ import java.util.UUID;
 
 @Service
 public class ProductServiceImpl implements ProductService {
+    static final String RESERVED = "RESERVED";
+    static final String CANCELLED = "CANCELLED";
+
     private static final int MAX_RESERVE_ATTEMPTS = 3;
 
     private final ProductRepository productRepository;
+    private final ProductReservationRepository reservationRepository;
+    private final TransactionalOperator transactionalOperator;
 
-    public ProductServiceImpl(ProductRepository productRepository) {
+    public ProductServiceImpl(
+            ProductRepository productRepository,
+            ProductReservationRepository reservationRepository,
+            TransactionalOperator transactionalOperator
+    ) {
         this.productRepository = productRepository;
+        this.reservationRepository = reservationRepository;
+        this.transactionalOperator = transactionalOperator;
     }
 
     @Override
@@ -31,31 +45,77 @@ public class ProductServiceImpl implements ProductService {
     @Override
     public Mono<Product> reserve(Product desiredProduct, UUID orderId) {
         return Mono.defer(() -> reserveOnce(desiredProduct, orderId))
+                .as(transactionalOperator::transactional)
                 .retryWhen(Retry.max(MAX_RESERVE_ATTEMPTS - 1)
                         .filter(OptimisticLockingFailureException.class::isInstance));
     }
 
     private Mono<Product> reserveOnce(Product desiredProduct, UUID orderId) {
+        return reservationRepository.findById(orderId)
+                .flatMap(existing -> productRepository.findById(existing.getProductId())
+                        .switchIfEmpty(Mono.error(new NoSuchElementException(
+                                "Product not found: " + existing.getProductId()
+                        )))
+                        .map(productEntity -> toReservedProduct(productEntity, existing.getQuantity())))
+                .switchIfEmpty(Mono.defer(() -> reserveNew(desiredProduct, orderId)));
+    }
+
+    private Mono<Product> reserveNew(Product desiredProduct, UUID orderId) {
         return productRepository.findById(desiredProduct.getId())
-                .switchIfEmpty(Mono.error(new NoSuchElementException("Product not found: " + desiredProduct.getId())))
+                .switchIfEmpty(Mono.error(new NoSuchElementException(
+                        "Product not found: " + desiredProduct.getId()
+                )))
                 .flatMap(productEntity -> {
                     if (desiredProduct.getQuantity() > productEntity.getQuantity()) {
-                        return Mono.error(new ProductInsufficientQuantityException(productEntity.getId(), orderId));
+                        return Mono.error(new ProductInsufficientQuantityException(
+                                productEntity.getId(), orderId
+                        ));
                     }
 
                     productEntity.setQuantity(productEntity.getQuantity() - desiredProduct.getQuantity());
                     return productRepository.save(productEntity)
-                            .map(saved -> toReservedProduct(saved, desiredProduct.getQuantity()));
+                            .then(insertReservation(orderId, desiredProduct))
+                            .map(ignored -> toReservedProduct(productEntity, desiredProduct.getQuantity()));
                 });
+    }
+
+    private Mono<ProductReservationEntity> insertReservation(UUID orderId, Product desiredProduct) {
+        ProductReservationEntity reservation = new ProductReservationEntity();
+        reservation.setOrderId(orderId);
+        reservation.setProductId(desiredProduct.getId());
+        reservation.setQuantity(desiredProduct.getQuantity());
+        reservation.setStatus(RESERVED);
+        return reservationRepository.save(reservation);
     }
 
     @Override
     public Mono<Void> cancelReservation(Product productToCancel, UUID orderId) {
-        return productRepository.findById(productToCancel.getId())
-                .switchIfEmpty(Mono.error(new NoSuchElementException("Product not found: " + productToCancel.getId())))
-                .flatMap(productEntity -> {
-                    productEntity.setQuantity(productEntity.getQuantity() + productToCancel.getQuantity());
-                    return productRepository.save(productEntity);
+        return Mono.defer(() -> cancelOnce(orderId))
+                .as(transactionalOperator::transactional)
+                .retryWhen(Retry.max(MAX_RESERVE_ATTEMPTS - 1)
+                        .filter(OptimisticLockingFailureException.class::isInstance));
+    }
+
+    private Mono<Void> cancelOnce(UUID orderId) {
+        return reservationRepository.findById(orderId)
+                .flatMap(reservation -> {
+                    if (!RESERVED.equals(reservation.getStatus())) {
+                        return Mono.<Void>empty();
+                    }
+                    return productRepository.findById(reservation.getProductId())
+                            .switchIfEmpty(Mono.error(new NoSuchElementException(
+                                    "Product not found: " + reservation.getProductId()
+                            )))
+                            .flatMap(productEntity -> {
+                                productEntity.setQuantity(
+                                        productEntity.getQuantity() + reservation.getQuantity()
+                                );
+                                return productRepository.save(productEntity);
+                            })
+                            .then(Mono.defer(() -> {
+                                reservation.setStatus(CANCELLED);
+                                return reservationRepository.save(reservation).then();
+                            }));
                 })
                 .then();
     }
