@@ -21,14 +21,17 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.core.KafkaTemplate;
+import reactor.core.publisher.Mono;
 
 import java.math.BigDecimal;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class OrderSagaTest {
@@ -61,6 +64,7 @@ class OrderSagaTest {
         UUID orderId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         OrderCreatedEvent event = new OrderCreatedEvent(orderId, productId, UUID.randomUUID(), 2);
+        when(orderHistoryService.add(any(), any())).thenReturn(Mono.empty());
 
         orderSaga.handleEvent(event);
 
@@ -105,6 +109,8 @@ class OrderSagaTest {
     void onOrderApproved_recordsApprovedHistory() {
         UUID orderId = UUID.randomUUID();
 
+        when(orderHistoryService.add(any(), any())).thenReturn(Mono.empty());
+
         orderSaga.handleEvent(new OrderApprovedEvent(orderId));
 
         verify(orderHistoryService).add(orderId, OrderStatus.APPROVED);
@@ -131,6 +137,7 @@ class OrderSagaTest {
     void onProductReservationCancelled_sendsRejectOrderCommandAndRecordsRejectedHistory() {
         UUID orderId = UUID.randomUUID();
         ProductReservationCancelledEvent event = new ProductReservationCancelledEvent(UUID.randomUUID(), orderId);
+        when(orderHistoryService.add(any(), any())).thenReturn(Mono.empty());
 
         orderSaga.handleEvent(event);
 
@@ -145,6 +152,7 @@ class OrderSagaTest {
         UUID orderId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         ProductReservationFailedEvent event = new ProductReservationFailedEvent(orderId, productId, 9999);
+        when(orderHistoryService.add(any(), any())).thenReturn(Mono.empty());
 
         orderSaga.handleEvent(event);
 

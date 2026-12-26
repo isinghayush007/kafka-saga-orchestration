@@ -1,7 +1,6 @@
 package com.appsdeveloperblog.orders.service;
 
 import com.appsdeveloperblog.core.dto.Order;
-import com.appsdeveloperblog.core.dto.events.OrderApprovedEvent;
 import com.appsdeveloperblog.core.dto.events.OrderCreatedEvent;
 import com.appsdeveloperblog.core.types.OrderStatus;
 import com.appsdeveloperblog.orders.dao.jpa.entity.OrderEntity;
@@ -13,16 +12,17 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.core.KafkaTemplate;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -48,65 +48,72 @@ class OrderServiceImplTest {
         UUID customerId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         Order requested = new Order(customerId, productId, 3, null);
-        when(orderRepository.save(any(OrderEntity.class))).thenAnswer(invocation -> {
-            OrderEntity entity = invocation.getArgument(0);
-            entity.setId(UUID.randomUUID());
-            return entity;
-        });
+        when(orderRepository.save(any(OrderEntity.class)))
+                .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
 
-        Order placed = orderService.placeOrder(requested);
+        StepVerifier.create(orderService.placeOrder(requested))
+                .assertNext(placed -> {
+                    assertThat(placed.getStatus()).isEqualTo(OrderStatus.CREATED);
+                    assertThat(placed.getCustomerId()).isEqualTo(customerId);
+                    assertThat(placed.getProductId()).isEqualTo(productId);
+                    assertThat(placed.getProductQuantity()).isEqualTo(3);
+                    assertThat(placed.getOrderId()).isNotNull();
+                })
+                .verifyComplete();
 
-        assertThat(placed.getStatus()).isEqualTo(OrderStatus.CREATED);
-        assertThat(placed.getCustomerId()).isEqualTo(customerId);
-        assertThat(placed.getProductId()).isEqualTo(productId);
-        assertThat(placed.getProductQuantity()).isEqualTo(3);
-        assertThat(placed.getOrderId()).isNotNull();
+        ArgumentCaptor<OrderEntity> entityCaptor = ArgumentCaptor.forClass(OrderEntity.class);
+        verify(orderRepository).save(entityCaptor.capture());
+        OrderEntity saved = entityCaptor.getValue();
+        assertThat(saved.getId()).isNotNull();
 
         ArgumentCaptor<OrderCreatedEvent> eventCaptor = ArgumentCaptor.forClass(OrderCreatedEvent.class);
-        verify(kafkaTemplate).send(eq(ORDERS_EVENTS_TOPIC), eq(placed.getOrderId().toString()), eventCaptor.capture());
-        assertThat(eventCaptor.getValue().getOrderId()).isEqualTo(placed.getOrderId());
+        verify(kafkaTemplate).send(eq(ORDERS_EVENTS_TOPIC), eq(saved.getId().toString()), eventCaptor.capture());
+        assertThat(eventCaptor.getValue().getOrderId()).isEqualTo(saved.getId());
         assertThat(eventCaptor.getValue().getCustomerId()).isEqualTo(customerId);
         assertThat(eventCaptor.getValue().getProductId()).isEqualTo(productId);
         assertThat(eventCaptor.getValue().getProductQuantity()).isEqualTo(3);
     }
 
     @Test
-    void approveOrder_setsStatusApprovedAndPublishesOrderApprovedEvent() {
+    void approveOrder_setsStatusApprovedWithoutPublishingEvent() {
         UUID orderId = UUID.randomUUID();
         OrderEntity entity = new OrderEntity();
         entity.setId(orderId);
         entity.setStatus(OrderStatus.CREATED);
-        when(orderRepository.findById(orderId)).thenReturn(Optional.of(entity));
+        when(orderRepository.findById(orderId)).thenReturn(Mono.just(entity));
+        when(orderRepository.save(entity)).thenReturn(Mono.just(entity));
 
-        orderService.approveOrder(orderId);
+        StepVerifier.create(orderService.approveOrder(orderId))
+                .verifyComplete();
 
         assertThat(entity.getStatus()).isEqualTo(OrderStatus.APPROVED);
         verify(orderRepository).save(entity);
-        ArgumentCaptor<OrderApprovedEvent> eventCaptor = ArgumentCaptor.forClass(OrderApprovedEvent.class);
-        verify(kafkaTemplate).send(eq(ORDERS_EVENTS_TOPIC), eq(orderId.toString()), eventCaptor.capture());
-        assertThat(eventCaptor.getValue().getOrderId()).isEqualTo(orderId);
+        verifyNoInteractions(kafkaTemplate);
     }
 
     @Test
     void approveOrder_throwsIllegalArgumentException_whenOrderDoesNotExist() {
         UUID orderId = UUID.randomUUID();
-        when(orderRepository.findById(orderId)).thenReturn(Optional.empty());
+        when(orderRepository.findById(orderId)).thenReturn(Mono.empty());
 
-        assertThatThrownBy(() -> orderService.approveOrder(orderId))
-                .isInstanceOf(IllegalArgumentException.class);
+        StepVerifier.create(orderService.approveOrder(orderId))
+                .expectError(IllegalArgumentException.class)
+                .verify();
 
         verify(orderRepository, never()).save(any());
     }
 
     @Test
-    void rejectOrder_setsStatusRejected_andDoesNotPublishAnyEvent() {
+    void rejectOrder_setsStatusRejected() {
         UUID orderId = UUID.randomUUID();
         OrderEntity entity = new OrderEntity();
         entity.setId(orderId);
         entity.setStatus(OrderStatus.CREATED);
-        when(orderRepository.findById(orderId)).thenReturn(Optional.of(entity));
+        when(orderRepository.findById(orderId)).thenReturn(Mono.just(entity));
+        when(orderRepository.save(entity)).thenReturn(Mono.just(entity));
 
-        orderService.rejectOrder(orderId);
+        StepVerifier.create(orderService.rejectOrder(orderId))
+                .verifyComplete();
 
         assertThat(entity.getStatus()).isEqualTo(OrderStatus.REJECTED);
         verify(orderRepository).save(entity);
@@ -115,10 +122,11 @@ class OrderServiceImplTest {
     @Test
     void rejectOrder_throwsIllegalArgumentException_whenOrderDoesNotExist() {
         UUID orderId = UUID.randomUUID();
-        when(orderRepository.findById(orderId)).thenReturn(Optional.empty());
+        when(orderRepository.findById(orderId)).thenReturn(Mono.empty());
 
-        assertThatThrownBy(() -> orderService.rejectOrder(orderId))
-                .isInstanceOf(IllegalArgumentException.class);
+        StepVerifier.create(orderService.rejectOrder(orderId))
+                .expectError(IllegalArgumentException.class)
+                .verify();
 
         verify(orderRepository, never()).save(any());
     }

@@ -14,9 +14,10 @@ import org.springframework.boot.test.autoconfigure.web.reactive.WebFluxTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.sql.Timestamp;
-import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,7 +42,7 @@ class OrdersControllerTest {
         UUID customerId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         when(orderService.placeOrder(any(Order.class)))
-                .thenReturn(new Order(orderId, customerId, productId, 2, OrderStatus.CREATED));
+                .thenReturn(Mono.just(new Order(orderId, customerId, productId, 2, OrderStatus.CREATED)));
         var request = new CreateOrderRequest(customerId, productId, 2);
 
         webTestClient.post()
@@ -80,7 +81,7 @@ class OrdersControllerTest {
         history.setOrderId(orderId);
         history.setStatus(OrderStatus.CREATED);
         history.setCreatedAt(new Timestamp(0));
-        when(orderHistoryService.findByOrderId(orderId)).thenReturn(List.of(history));
+        when(orderHistoryService.findByOrderId(orderId)).thenReturn(Flux.just(history));
 
         webTestClient.get()
                 .uri("/orders/{orderId}/history", orderId)

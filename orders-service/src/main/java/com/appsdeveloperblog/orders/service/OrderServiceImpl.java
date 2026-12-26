@@ -1,7 +1,6 @@
 package com.appsdeveloperblog.orders.service;
 
 import com.appsdeveloperblog.core.dto.Order;
-import com.appsdeveloperblog.core.dto.events.OrderApprovedEvent;
 import com.appsdeveloperblog.core.dto.events.OrderCreatedEvent;
 import com.appsdeveloperblog.core.types.OrderStatus;
 import com.appsdeveloperblog.orders.dao.jpa.entity.OrderEntity;
@@ -9,7 +8,7 @@ import com.appsdeveloperblog.orders.dao.jpa.repository.OrderRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.util.Assert;
+import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
@@ -30,46 +29,53 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    public Order placeOrder(Order order) {
+    public Mono<Order> placeOrder(Order order) {
         OrderEntity entity = new OrderEntity();
+        entity.setId(UUID.randomUUID());
         entity.setCustomerId(order.getCustomerId());
         entity.setProductId(order.getProductId());
         entity.setProductQuantity(order.getProductQuantity());
         entity.setStatus(OrderStatus.CREATED);
-        orderRepository.save(entity);
 
-        OrderCreatedEvent orderCreatedEvent = new OrderCreatedEvent(
-                entity.getId(),
-                entity.getProductId(),
-                entity.getCustomerId(),
-                entity.getProductQuantity()
-        );
+        return orderRepository.save(entity)
+                .map(saved -> {
+                    OrderCreatedEvent event = new OrderCreatedEvent(
+                            saved.getId(),
+                            saved.getProductId(),
+                            saved.getCustomerId(),
+                            saved.getProductQuantity()
+                    );
+                    kafkaTemplate.send(ordersEventsTopicName, saved.getId().toString(), event);
+                    return toOrder(saved);
+                });
+    }
 
-        kafkaTemplate.send(ordersEventsTopicName, entity.getId().toString(), orderCreatedEvent);
+    @Override
+    public Mono<Void> approveOrder(UUID orderId) {
+        return updateStatus(orderId, OrderStatus.APPROVED).then();
+    }
 
+    @Override
+    public Mono<Void> rejectOrder(UUID orderId) {
+        return updateStatus(orderId, OrderStatus.REJECTED).then();
+    }
+
+    private Mono<OrderEntity> updateStatus(UUID orderId, OrderStatus status) {
+        return orderRepository.findById(orderId)
+                .switchIfEmpty(Mono.error(new IllegalArgumentException("No order is found with id " + orderId)))
+                .flatMap(orderEntity -> {
+                    orderEntity.setStatus(status);
+                    return orderRepository.save(orderEntity);
+                });
+    }
+
+    private Order toOrder(OrderEntity entity) {
         return new Order(
                 entity.getId(),
                 entity.getCustomerId(),
                 entity.getProductId(),
                 entity.getProductQuantity(),
-                entity.getStatus());
-    }
-
-    @Override
-    public void approveOrder(UUID orderId) {
-        OrderEntity orderEntity = orderRepository.findById(orderId).orElse(null);
-        Assert.notNull(orderEntity, "No order is found with id " + orderId + " in the database table");
-        orderEntity.setStatus(OrderStatus.APPROVED);
-        orderRepository.save(orderEntity);
-        OrderApprovedEvent orderApprovedEvent = new OrderApprovedEvent(orderId);
-        kafkaTemplate.send(ordersEventsTopicName, orderId.toString(), orderApprovedEvent);
-    }
-
-    @Override
-    public void rejectOrder(UUID orderId) {
-        OrderEntity orderEntity = orderRepository.findById(orderId).orElse(null);
-        Assert.notNull(orderEntity, "No order is found with id " + orderId);
-        orderEntity.setStatus(OrderStatus.REJECTED);
-        orderRepository.save(orderEntity);
+                entity.getStatus()
+        );
     }
 }

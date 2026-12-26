@@ -1,23 +1,26 @@
 package com.appsdeveloperblog.orders.dao.jpa.entity;
 
 import com.appsdeveloperblog.core.types.OrderStatus;
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Version;
+import org.springframework.data.relational.core.mapping.Column;
+import org.springframework.data.relational.core.mapping.Table;
 
-import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
-@Table(name = "orders_history")
-@Entity
+@Table("orders_history")
 public class OrderHistoryEntity {
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-    @Column(name = "order_id")
+    @Column("order_id")
     private UUID orderId;
-    @Column(name = "status")
+    @Column("status")
     private OrderStatus status;
-    @Column(name = "created_at")
-    private Timestamp createdAt;
+    @Column("created_at")
+    private LocalDateTime createdAt;
+    @Version
+    private Long version;
 
     public UUID getId() {
         return id;
@@ -43,11 +46,11 @@ public class OrderHistoryEntity {
         this.status = status;
     }
 
-    public Timestamp getCreatedAt() {
+    public LocalDateTime getCreatedAt() {
         return createdAt;
     }
 
-    public void setCreatedAt(Timestamp createdAt) {
+    public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
 }
