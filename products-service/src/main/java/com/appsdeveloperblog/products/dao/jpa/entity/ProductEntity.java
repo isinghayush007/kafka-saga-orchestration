@@ -17,6 +17,9 @@ public class ProductEntity {
     private String name;
     @Column(name = "price")
     private BigDecimal price;
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
 
     public String getName() {
         return name;
