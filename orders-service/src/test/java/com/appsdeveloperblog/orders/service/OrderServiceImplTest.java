@@ -11,7 +11,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.core.reactive.ReactiveKafkaProducerTemplate;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -36,13 +36,13 @@ class OrderServiceImplTest {
     private OrderRepository orderRepository;
 
     @Mock
-    private KafkaTemplate<String, Object> kafkaTemplate;
+    private ReactiveKafkaProducerTemplate<String, Object> reactiveKafkaProducerTemplate;
 
     private OrderServiceImpl orderService;
 
     @BeforeEach
     void setUp() {
-        orderService = new OrderServiceImpl(orderRepository, kafkaTemplate, ORDERS_EVENTS_TOPIC);
+        orderService = new OrderServiceImpl(orderRepository, reactiveKafkaProducerTemplate, ORDERS_EVENTS_TOPIC);
     }
 
     @Test
@@ -52,6 +52,9 @@ class OrderServiceImplTest {
         Order requested = new Order(customerId, productId, 3, null);
         when(orderRepository.save(any(OrderEntity.class)))
                 .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+        when(reactiveKafkaProducerTemplate.send(
+                eq(ORDERS_EVENTS_TOPIC), any(), any(OrderCreatedEvent.class)))
+                .thenReturn(Mono.empty());
 
         StepVerifier.create(orderService.placeOrder(requested))
                 .assertNext(placed -> {
@@ -69,7 +72,8 @@ class OrderServiceImplTest {
         assertThat(saved.getId()).isNotNull();
 
         ArgumentCaptor<OrderCreatedEvent> eventCaptor = ArgumentCaptor.forClass(OrderCreatedEvent.class);
-        verify(kafkaTemplate).send(eq(ORDERS_EVENTS_TOPIC), eq(saved.getId().toString()), eventCaptor.capture());
+        verify(reactiveKafkaProducerTemplate).send(
+                eq(ORDERS_EVENTS_TOPIC), eq(saved.getId().toString()), eventCaptor.capture());
         assertThat(eventCaptor.getValue().getOrderId()).isEqualTo(saved.getId());
         assertThat(eventCaptor.getValue().getCustomerId()).isEqualTo(customerId);
         assertThat(eventCaptor.getValue().getProductId()).isEqualTo(productId);
@@ -84,13 +88,31 @@ class OrderServiceImplTest {
         when(orderRepository.save(any(OrderEntity.class)))
                 .thenAnswer(invocation -> Mono.just(invocation.getArgument(0))
                         .delayElement(Duration.ofMillis(100)));
+        when(reactiveKafkaProducerTemplate.send(
+                eq(ORDERS_EVENTS_TOPIC), any(), any(OrderCreatedEvent.class)))
+                .thenReturn(Mono.empty());
 
         StepVerifier.create(orderService.placeOrder(requested))
                 .thenCancel()
                 .verify();
 
         await().atMost(Duration.ofSeconds(1)).untilAsserted(() ->
-                verify(kafkaTemplate).send(eq(ORDERS_EVENTS_TOPIC), any(), any(OrderCreatedEvent.class)));
+                verify(reactiveKafkaProducerTemplate).send(
+                        eq(ORDERS_EVENTS_TOPIC), any(), any(OrderCreatedEvent.class)));
+    }
+
+    @Test
+    void placeOrder_propagatesErrorWhenEventPublishFails() {
+        Order requested = new Order(UUID.randomUUID(), UUID.randomUUID(), 3, null);
+        when(orderRepository.save(any(OrderEntity.class)))
+                .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+        when(reactiveKafkaProducerTemplate.send(
+                eq(ORDERS_EVENTS_TOPIC), any(), any(OrderCreatedEvent.class)))
+                .thenReturn(Mono.error(new RuntimeException("publish failed")));
+
+        StepVerifier.create(orderService.placeOrder(requested))
+                .expectError(RuntimeException.class)
+                .verify();
     }
 
     @Test
@@ -107,7 +129,7 @@ class OrderServiceImplTest {
 
         assertThat(entity.getStatus()).isEqualTo(OrderStatus.APPROVED);
         verify(orderRepository).save(entity);
-        verifyNoInteractions(kafkaTemplate);
+        verifyNoInteractions(reactiveKafkaProducerTemplate);
     }
 
     @Test
