@@ -31,26 +31,27 @@ public class OrdersController {
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
     public Mono<CreateOrderResponse> placeOrder(@RequestBody @Valid CreateOrderRequest request) {
-        return Mono.fromCallable(() -> {
-            var order = new Order();
-            BeanUtils.copyProperties(request, order);
-            Order createdOrder = orderService.placeOrder(order);
+        var order = new Order();
+        BeanUtils.copyProperties(request, order);
 
-            var response = new CreateOrderResponse();
-            BeanUtils.copyProperties(createdOrder, response);
-            return response;
-        }).subscribeOn(Schedulers.boundedElastic());
+        return orderService.placeOrder(order)
+                .map(createdOrder -> {
+                    var response = new CreateOrderResponse();
+                    BeanUtils.copyProperties(createdOrder, response);
+                    return response;
+                })
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     @GetMapping("/{orderId}/history")
     @ResponseStatus(HttpStatus.OK)
     public Flux<OrderHistoryResponse> getOrderHistory(@PathVariable UUID orderId) {
-        return Flux.defer(() -> Flux.fromIterable(orderHistoryService.findByOrderId(orderId))
+        return orderHistoryService.findByOrderId(orderId)
                 .map(orderHistory -> {
                     OrderHistoryResponse orderHistoryResponse = new OrderHistoryResponse();
                     BeanUtils.copyProperties(orderHistory, orderHistoryResponse);
                     return orderHistoryResponse;
-                }))
+                })
                 .subscribeOn(Schedulers.boundedElastic());
     }
 }

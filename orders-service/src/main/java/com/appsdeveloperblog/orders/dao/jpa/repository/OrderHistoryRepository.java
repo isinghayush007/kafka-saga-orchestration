@@ -1,13 +1,13 @@
 package com.appsdeveloperblog.orders.dao.jpa.repository;
 
 import com.appsdeveloperblog.orders.dao.jpa.entity.OrderHistoryEntity;
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
+import reactor.core.publisher.Flux;
 
-import java.util.List;
 import java.util.UUID;
 
 @Repository
-public interface OrderHistoryRepository extends JpaRepository<OrderHistoryEntity, UUID> {
-    List<OrderHistoryEntity> findByOrderId(UUID orderId);
+public interface OrderHistoryRepository extends ReactiveCrudRepository<OrderHistoryEntity, UUID> {
+    Flux<OrderHistoryEntity> findByOrderId(UUID orderId);
 }
