@@ -27,6 +27,7 @@ import org.springframework.kafka.support.serializer.JsonSerializer;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 import org.testcontainers.containers.KafkaContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -41,7 +42,6 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 
 @SpringBootTest
@@ -134,9 +134,18 @@ class PaymentsCommandsHandlerIT {
         assertThat(event.get("paymentId").asText()).isNotBlank();
 
         Mockito.verify(ccpRemoteService).process(any(BigInteger.class), any(BigDecimal.class));
-        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
-                assertThat(paymentRepository.findAll())
-                        .anyMatch(p -> orderId.equals(p.getOrderId()) && productId.equals(p.getProductId())));
+
+        // The event must reference the already-committed row, not just any row for this order/product.
+        UUID paymentId = UUID.fromString(event.get("paymentId").asText());
+        StepVerifier.create(paymentRepository.findById(paymentId))
+                .assertNext(saved -> {
+                    assertThat(saved.getId()).isEqualTo(paymentId);
+                    assertThat(saved.getOrderId()).isEqualTo(orderId);
+                    assertThat(saved.getProductId()).isEqualTo(productId);
+                    assertThat(saved.getProductPrice()).isEqualByComparingTo(new BigDecimal("29.99"));
+                    assertThat(saved.getProductQuantity()).isEqualTo(2);
+                })
+                .verifyComplete();
     }
 
     @Test
@@ -154,7 +163,7 @@ class PaymentsCommandsHandlerIT {
         assertThat(event.get("productQuantity").asInt()).isEqualTo(2);
         assertThat(event.has("paymentId")).isFalse();
 
-        assertThat(paymentRepository.findAll())
-                .noneMatch(p -> orderId.equals(p.getOrderId()));
+        StepVerifier.create(paymentRepository.findAll().filter(p -> orderId.equals(p.getOrderId())))
+                .verifyComplete();
     }
 }
