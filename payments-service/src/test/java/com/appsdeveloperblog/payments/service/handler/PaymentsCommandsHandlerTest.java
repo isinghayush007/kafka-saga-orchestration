@@ -13,6 +13,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.core.KafkaTemplate;
+import reactor.core.publisher.Mono;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -48,7 +49,7 @@ class PaymentsCommandsHandlerTest {
         UUID paymentId = UUID.randomUUID();
         ProcessPaymentCommand command = new ProcessPaymentCommand(orderId, productId, new BigDecimal("29.99"), 2);
         Payment processedPayment = new Payment(paymentId, orderId, productId, new BigDecimal("29.99"), 2);
-        when(paymentService.process(any(Payment.class))).thenReturn(processedPayment);
+        when(paymentService.process(any(Payment.class))).thenReturn(Mono.just(processedPayment));
 
         handler.handleCommand(command);
 
@@ -64,7 +65,7 @@ class PaymentsCommandsHandlerTest {
         UUID productId = UUID.randomUUID();
         ProcessPaymentCommand command = new ProcessPaymentCommand(orderId, productId, new BigDecimal("29.99"), 2);
         when(paymentService.process(any(Payment.class)))
-                .thenThrow(new CreditCardProcessorUnavailableException(new RuntimeException("down")));
+                .thenReturn(Mono.error(new CreditCardProcessorUnavailableException(new RuntimeException("down"))));
 
         handler.handleCommand(command);
 

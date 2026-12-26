@@ -1,10 +1,12 @@
 package com.appsdeveloperblog.payments.config;
 
+import io.netty.channel.ChannelOption;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.netty.http.client.HttpClient;
 
 import java.time.Duration;
 
@@ -12,14 +14,19 @@ import java.time.Duration;
 public class ApplicationConfig {
 
     @Bean
-    public RestTemplate ccpRestTemplate(
-            RestTemplateBuilder restTemplateBuilder,
+    WebClient ccpWebClient(
+            WebClient.Builder webClientBuilder,
+            @Value("${remote.ccp.url}") String baseUrl,
             @Value("${remote.ccp.connect-timeout:2000}") Duration connectTimeout,
             @Value("${remote.ccp.read-timeout:5000}") Duration readTimeout
     ) {
-        return restTemplateBuilder
-                .setConnectTimeout(connectTimeout)
-                .setReadTimeout(readTimeout)
+        HttpClient httpClient = HttpClient.create()
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, Math.toIntExact(connectTimeout.toMillis()))
+                .responseTimeout(readTimeout);
+
+        return webClientBuilder
+                .baseUrl(baseUrl)
+                .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .build();
     }
 }
