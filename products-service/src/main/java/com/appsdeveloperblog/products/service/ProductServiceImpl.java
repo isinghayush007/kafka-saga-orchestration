@@ -52,12 +52,30 @@ public class ProductServiceImpl implements ProductService {
 
     private Mono<Product> reserveOnce(Product desiredProduct, UUID orderId) {
         return reservationRepository.findById(orderId)
-                .flatMap(existing -> productRepository.findById(existing.getProductId())
-                        .switchIfEmpty(Mono.error(new NoSuchElementException(
-                                "Product not found: " + existing.getProductId()
-                        )))
-                        .map(productEntity -> toReservedProduct(productEntity, existing.getQuantity())))
+                .flatMap(existing -> validateExistingReservation(existing, desiredProduct))
                 .switchIfEmpty(Mono.defer(() -> reserveNew(desiredProduct, orderId)));
+    }
+
+    private Mono<Product> validateExistingReservation(
+            ProductReservationEntity existing,
+            Product desiredProduct
+    ) {
+        if (!RESERVED.equals(existing.getStatus())) {
+            return Mono.error(new IllegalStateException(
+                    "Reservation for order " + existing.getOrderId() + " is " + existing.getStatus()
+            ));
+        }
+        if (!existing.getProductId().equals(desiredProduct.getId())
+                || !existing.getQuantity().equals(desiredProduct.getQuantity())) {
+            return Mono.error(new IllegalStateException(
+                    "Reservation for order " + existing.getOrderId() + " does not match the command"
+            ));
+        }
+        return productRepository.findById(existing.getProductId())
+                .switchIfEmpty(Mono.error(new NoSuchElementException(
+                        "Product not found: " + existing.getProductId()
+                )))
+                .map(productEntity -> toReservedProduct(productEntity, existing.getQuantity()));
     }
 
     private Mono<Product> reserveNew(Product desiredProduct, UUID orderId) {

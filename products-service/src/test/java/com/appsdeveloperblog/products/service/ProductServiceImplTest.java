@@ -183,6 +183,54 @@ class ProductServiceImplTest {
     }
 
     @Test
+    void reserve_fails_whenExistingReservationIsCancelled() {
+        UUID productId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        ProductReservationEntity existing =
+                reservation(orderId, productId, 5, ProductServiceImpl.CANCELLED);
+        when(reservationRepository.findById(orderId)).thenReturn(Mono.just(existing));
+
+        StepVerifier.create(productService.reserve(new Product(productId, 5), orderId))
+                .expectError(IllegalStateException.class)
+                .verify();
+
+        verifyNoInteractions(productRepository);
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void reserve_fails_whenExistingReservationHasDifferentQuantity() {
+        UUID productId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        ProductReservationEntity existing =
+                reservation(orderId, productId, 5, ProductServiceImpl.RESERVED);
+        when(reservationRepository.findById(orderId)).thenReturn(Mono.just(existing));
+
+        StepVerifier.create(productService.reserve(new Product(productId, 4), orderId))
+                .expectError(IllegalStateException.class)
+                .verify();
+
+        verifyNoInteractions(productRepository);
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void reserve_fails_whenExistingReservationIsForDifferentProduct() {
+        UUID productId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        ProductReservationEntity existing =
+                reservation(orderId, productId, 5, ProductServiceImpl.RESERVED);
+        when(reservationRepository.findById(orderId)).thenReturn(Mono.just(existing));
+
+        StepVerifier.create(productService.reserve(new Product(UUID.randomUUID(), 5), orderId))
+                .expectError(IllegalStateException.class)
+                .verify();
+
+        verifyNoInteractions(productRepository);
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
     void cancelReservation_incrementsStockBackByCancelledQuantity() {
         UUID productId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
