@@ -1,24 +1,27 @@
 package com.appsdeveloperblog.orders.dao.jpa.entity;
 
 import com.appsdeveloperblog.core.types.OrderStatus;
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Version;
+import org.springframework.data.relational.core.mapping.Column;
+import org.springframework.data.relational.core.mapping.Table;
 
 import java.util.UUID;
 
-@Table(name = "orders")
-@Entity
+@Table("orders")
 public class OrderEntity {
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-    @Column(name = "status")
+    @Column("status")
     private OrderStatus status;
-    @Column(name = "customer_id")
+    @Column("customer_id")
     private UUID customerId;
-    @Column(name = "product_id")
+    @Column("product_id")
     private UUID productId;
-    @Column(name = "product_quantity")
+    @Column("product_quantity")
     private Integer productQuantity;
+    @Version
+    private Long version;
 
     public UUID getCustomerId() {
         return customerId;
