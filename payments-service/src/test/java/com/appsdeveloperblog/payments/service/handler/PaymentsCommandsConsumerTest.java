@@ -6,14 +6,17 @@ import com.appsdeveloperblog.core.dto.events.PaymentFailedEvent;
 import com.appsdeveloperblog.core.dto.events.PaymentProcessedEvent;
 import com.appsdeveloperblog.core.exceptions.CreditCardProcessorUnavailableException;
 import com.appsdeveloperblog.payments.service.PaymentService;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.core.reactive.ReactiveKafkaConsumerTemplate;
+import org.springframework.kafka.core.reactive.ReactiveKafkaProducerTemplate;
 import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -25,52 +28,68 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class PaymentsCommandsHandlerTest {
+class PaymentsCommandsConsumerTest {
 
     private static final String PAYMENTS_EVENTS_TOPIC = "payments-events";
 
     @Mock
-    private PaymentService paymentService;
+    private ReactiveKafkaConsumerTemplate<String, Object> consumerTemplate;
 
     @Mock
-    private KafkaTemplate<String, Object> kafkaTemplate;
+    private ReactiveKafkaProducerTemplate<String, Object> producerTemplate;
 
-    private PaymentsCommandsHandler handler;
+    @Mock
+    private PaymentService paymentService;
+
+    private PaymentsCommandsConsumer consumer;
 
     @BeforeEach
     void setUp() {
-        handler = new PaymentsCommandsHandler(paymentService, kafkaTemplate, PAYMENTS_EVENTS_TOPIC);
+        consumer = new PaymentsCommandsConsumer(
+                consumerTemplate,
+                producerTemplate,
+                paymentService,
+                PAYMENTS_EVENTS_TOPIC
+        );
     }
 
     @Test
-    void handleProcessPaymentCommand_publishesPaymentProcessedEvent_whenPaymentSucceeds() {
+    void handleRecord_publishesPaymentProcessedEvent_whenPaymentSucceeds() {
         UUID orderId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         UUID paymentId = UUID.randomUUID();
-        ProcessPaymentCommand command = new ProcessPaymentCommand(orderId, productId, new BigDecimal("29.99"), 2);
         Payment processedPayment = new Payment(paymentId, orderId, productId, new BigDecimal("29.99"), 2);
         when(paymentService.process(any(Payment.class))).thenReturn(Mono.just(processedPayment));
+        when(producerTemplate.send(eq(PAYMENTS_EVENTS_TOPIC), eq(orderId.toString()), any(PaymentProcessedEvent.class)))
+                .thenReturn(Mono.empty());
+        var command = new ProcessPaymentCommand(orderId, productId, new BigDecimal("29.99"), 2);
+        var record = new ConsumerRecord<String, Object>("payments-commands", 0, 0L, orderId.toString(), command);
 
-        handler.handleCommand(command);
+        StepVerifier.create(consumer.handleRecord(record))
+                .verifyComplete();
 
         ArgumentCaptor<PaymentProcessedEvent> eventCaptor = ArgumentCaptor.forClass(PaymentProcessedEvent.class);
-        verify(kafkaTemplate).send(eq(PAYMENTS_EVENTS_TOPIC), eq(orderId.toString()), eventCaptor.capture());
+        verify(producerTemplate).send(eq(PAYMENTS_EVENTS_TOPIC), eq(orderId.toString()), eventCaptor.capture());
         assertThat(eventCaptor.getValue().getOrderId()).isEqualTo(orderId);
         assertThat(eventCaptor.getValue().getPaymentId()).isEqualTo(paymentId);
     }
 
     @Test
-    void handleProcessPaymentCommand_publishesPaymentFailedEvent_whenCardProcessorIsUnavailable() {
+    void handleRecord_publishesPaymentFailedEvent_whenCardProcessorIsUnavailable() {
         UUID orderId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
-        ProcessPaymentCommand command = new ProcessPaymentCommand(orderId, productId, new BigDecimal("29.99"), 2);
         when(paymentService.process(any(Payment.class)))
                 .thenReturn(Mono.error(new CreditCardProcessorUnavailableException(new RuntimeException("down"))));
+        when(producerTemplate.send(eq(PAYMENTS_EVENTS_TOPIC), eq(orderId.toString()), any(PaymentFailedEvent.class)))
+                .thenReturn(Mono.empty());
+        var command = new ProcessPaymentCommand(orderId, productId, new BigDecimal("29.99"), 2);
+        var record = new ConsumerRecord<String, Object>("payments-commands", 0, 0L, orderId.toString(), command);
 
-        handler.handleCommand(command);
+        StepVerifier.create(consumer.handleRecord(record))
+                .verifyComplete();
 
         ArgumentCaptor<PaymentFailedEvent> eventCaptor = ArgumentCaptor.forClass(PaymentFailedEvent.class);
-        verify(kafkaTemplate).send(eq(PAYMENTS_EVENTS_TOPIC), eq(orderId.toString()), eventCaptor.capture());
+        verify(producerTemplate).send(eq(PAYMENTS_EVENTS_TOPIC), eq(orderId.toString()), eventCaptor.capture());
         assertThat(eventCaptor.getValue().getOrderId()).isEqualTo(orderId);
         assertThat(eventCaptor.getValue().getproductId()).isEqualTo(productId);
         assertThat(eventCaptor.getValue().getProductQuantity()).isEqualTo(2);
