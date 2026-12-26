@@ -26,6 +26,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.serializer.JsonSerializer;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import reactor.core.publisher.Mono;
 import org.testcontainers.containers.KafkaContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -122,7 +123,8 @@ class PaymentsCommandsHandlerIT {
     void processingPayment_chargesCard_persistsPayment_andPublishesPaymentProcessedEvent() {
         UUID orderId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
-        // ccpRemoteService.process(...) is a mocked no-op -> success path
+        Mockito.when(ccpRemoteService.process(any(BigInteger.class), any(BigDecimal.class)))
+                .thenReturn(Mono.empty());
 
         testCommandProducer.send(paymentsCommandsTopic,
                 new ProcessPaymentCommand(orderId, productId, new BigDecimal("29.99"), 2));
@@ -141,8 +143,8 @@ class PaymentsCommandsHandlerIT {
     void processingPayment_publishesPaymentFailedEvent_whenCardProcessorIsUnavailable() {
         UUID orderId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
-        Mockito.doThrow(new CreditCardProcessorUnavailableException(new RuntimeException("ccp down")))
-                .when(ccpRemoteService).process(any(BigInteger.class), any(BigDecimal.class));
+        Mockito.when(ccpRemoteService.process(any(BigInteger.class), any(BigDecimal.class)))
+                .thenReturn(Mono.error(new CreditCardProcessorUnavailableException(new RuntimeException("ccp down"))));
 
         testCommandProducer.send(paymentsCommandsTopic,
                 new ProcessPaymentCommand(orderId, productId, new BigDecimal("29.99"), 2));

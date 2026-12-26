@@ -1,11 +1,11 @@
 package com.appsdeveloperblog.payments.service;
 
 import com.appsdeveloperblog.core.dto.Payment;
-
-import java.util.List;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 public interface PaymentService {
-    List<Payment> findAll();
+    Flux<Payment> findAll();
 
-    Payment process(Payment payment);
+    Mono<Payment> process(Payment payment);
 }
