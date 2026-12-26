@@ -61,4 +61,5 @@ remote:
     read-timeout: 5000
 
 payments.commands.topic.name: payments-commands
+payments.commands.dlq.topic.name: payments-commands-dlq
 payments.events.topic.name: payments-events

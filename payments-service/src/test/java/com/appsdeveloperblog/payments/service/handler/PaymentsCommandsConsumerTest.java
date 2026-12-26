@@ -24,6 +24,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -32,6 +33,7 @@ import static org.mockito.Mockito.when;
 class PaymentsCommandsConsumerTest {
 
     private static final String PAYMENTS_EVENTS_TOPIC = "payments-events";
+    private static final String PAYMENTS_COMMANDS_DLQ_TOPIC = "payments-commands-dlq";
 
     @Mock
     private ReactiveKafkaConsumerTemplate<String, Object> consumerTemplate;
@@ -50,7 +52,8 @@ class PaymentsCommandsConsumerTest {
                 consumerTemplate,
                 producerTemplate,
                 paymentService,
-                PAYMENTS_EVENTS_TOPIC
+                PAYMENTS_EVENTS_TOPIC,
+                PAYMENTS_COMMANDS_DLQ_TOPIC
         );
     }
 
@@ -76,13 +79,38 @@ class PaymentsCommandsConsumerTest {
     }
 
     @Test
-    void handleRecord_ignoresUnsupportedPayload() {
+    void handleRecord_sendsUnsupportedPayloadToDlq() {
         var record = new ConsumerRecord<String, Object>("payments-commands", 0, 0L, "key", null);
+        when(producerTemplate.send(eq(PAYMENTS_COMMANDS_DLQ_TOPIC), eq("key"), any()))
+                .thenReturn(Mono.empty());
 
         StepVerifier.create(consumer.handleRecord(record))
                 .verifyComplete();
 
-        verifyNoInteractions(producerTemplate);
+        verify(producerTemplate).send(eq(PAYMENTS_COMMANDS_DLQ_TOPIC), eq("key"), any());
+    }
+
+    @Test
+    void handleRecord_propagatesProcessedEventSendFailure() {
+        UUID orderId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        UUID paymentId = UUID.randomUUID();
+        Payment processedPayment = new Payment(paymentId, orderId, productId, new BigDecimal("29.99"), 2);
+        when(paymentService.process(any(Payment.class))).thenReturn(Mono.just(processedPayment));
+        when(producerTemplate.send(eq(PAYMENTS_EVENTS_TOPIC), eq(orderId.toString()), any(PaymentProcessedEvent.class)))
+                .thenReturn(Mono.error(new RuntimeException("send failed")));
+        var command = new ProcessPaymentCommand(orderId, productId, new BigDecimal("29.99"), 2);
+        var record = new ConsumerRecord<String, Object>("payments-commands", 0, 0L, orderId.toString(), command);
+
+        StepVerifier.create(consumer.handleRecord(record))
+                .expectError(RuntimeException.class)
+                .verify();
+
+        verify(producerTemplate, never()).send(
+                eq(PAYMENTS_EVENTS_TOPIC),
+                eq(orderId.toString()),
+                any(PaymentFailedEvent.class)
+        );
     }
 
     @Test
