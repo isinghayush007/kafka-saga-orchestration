@@ -65,7 +65,7 @@ class OrderSagaTest {
         orderSaga.handleEvent(event);
 
         ArgumentCaptor<ReserveProductCommand> captor = ArgumentCaptor.forClass(ReserveProductCommand.class);
-        verify(kafkaTemplate).send(eq(PRODUCTS_COMMANDS_TOPIC), captor.capture());
+        verify(kafkaTemplate).send(eq(PRODUCTS_COMMANDS_TOPIC), eq(orderId.toString()), captor.capture());
         assertThat(captor.getValue().getOrderId()).isEqualTo(orderId);
         assertThat(captor.getValue().getProductId()).isEqualTo(productId);
         assertThat(captor.getValue().getProductQuantity()).isEqualTo(2);
@@ -81,7 +81,7 @@ class OrderSagaTest {
         orderSaga.handleEvent(event);
 
         ArgumentCaptor<ProcessPaymentCommand> captor = ArgumentCaptor.forClass(ProcessPaymentCommand.class);
-        verify(kafkaTemplate).send(eq(PAYMENTS_COMMANDS_TOPIC), captor.capture());
+        verify(kafkaTemplate).send(eq(PAYMENTS_COMMANDS_TOPIC), eq(orderId.toString()), captor.capture());
         assertThat(captor.getValue().getOrderId()).isEqualTo(orderId);
         assertThat(captor.getValue().getProductId()).isEqualTo(productId);
         assertThat(captor.getValue().getProductPrice()).isEqualTo(new BigDecimal("29.99"));
@@ -97,7 +97,7 @@ class OrderSagaTest {
         orderSaga.handleEvent(event);
 
         ArgumentCaptor<ApproveOrderCommand> captor = ArgumentCaptor.forClass(ApproveOrderCommand.class);
-        verify(kafkaTemplate).send(eq(ORDERS_COMMANDS_TOPIC), captor.capture());
+        verify(kafkaTemplate).send(eq(ORDERS_COMMANDS_TOPIC), eq(orderId.toString()), captor.capture());
         assertThat(captor.getValue().getOrderId()).isEqualTo(orderId);
     }
 
@@ -120,7 +120,7 @@ class OrderSagaTest {
         orderSaga.handleEvent(event);
 
         ArgumentCaptor<CancelProductReservationCommand> captor = ArgumentCaptor.forClass(CancelProductReservationCommand.class);
-        verify(kafkaTemplate).send(eq(PRODUCTS_COMMANDS_TOPIC), captor.capture());
+        verify(kafkaTemplate).send(eq(PRODUCTS_COMMANDS_TOPIC), eq(orderId.toString()), captor.capture());
         assertThat(captor.getValue().getOrderId()).isEqualTo(orderId);
         assertThat(captor.getValue().getProductId()).isEqualTo(productId);
         assertThat(captor.getValue().getProductQuantity()).isEqualTo(2);
@@ -135,7 +135,7 @@ class OrderSagaTest {
         orderSaga.handleEvent(event);
 
         ArgumentCaptor<RejectOrderCommand> captor = ArgumentCaptor.forClass(RejectOrderCommand.class);
-        verify(kafkaTemplate).send(eq(ORDERS_COMMANDS_TOPIC), captor.capture());
+        verify(kafkaTemplate).send(eq(ORDERS_COMMANDS_TOPIC), eq(orderId.toString()), captor.capture());
         assertThat(captor.getValue().getOrderId()).isEqualTo(orderId);
         verify(orderHistoryService).add(orderId, OrderStatus.REJECTED);
     }
@@ -149,7 +149,7 @@ class OrderSagaTest {
         orderSaga.handleEvent(event);
 
         ArgumentCaptor<RejectOrderCommand> captor = ArgumentCaptor.forClass(RejectOrderCommand.class);
-        verify(kafkaTemplate).send(eq(ORDERS_COMMANDS_TOPIC), captor.capture());
+        verify(kafkaTemplate).send(eq(ORDERS_COMMANDS_TOPIC), eq(orderId.toString()), captor.capture());
         assertThat(captor.getValue().getOrderId()).isEqualTo(orderId);
         verify(orderHistoryService).add(orderId, OrderStatus.REJECTED);
     }

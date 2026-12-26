@@ -52,7 +52,7 @@ public class PaymentsCommandsHandler {
                     processedPayment.getId()
             );
 
-            kafkaTemplate.send(paymentsEventsTopicName, paymentProcessedEvent);
+            kafkaTemplate.send(paymentsEventsTopicName, command.getOrderId().toString(), paymentProcessedEvent);
         } catch (CreditCardProcessorUnavailableException e) {
             LOGGER.error(e.getLocalizedMessage(), e);
             PaymentFailedEvent paymentFailedEvent = new PaymentFailedEvent(
@@ -61,7 +61,7 @@ public class PaymentsCommandsHandler {
                     command.getProductQuantity()
             );
 
-            kafkaTemplate.send(paymentsEventsTopicName, paymentFailedEvent);
+            kafkaTemplate.send(paymentsEventsTopicName, command.getOrderId().toString(), paymentFailedEvent);
         }
     }
 }

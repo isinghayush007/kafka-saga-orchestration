@@ -49,7 +49,7 @@ public class OrderSaga {
                 event.getProductQuantity()
         );
 
-        kafkaTemplate.send(productsCommandsTopicName, command);
+        kafkaTemplate.send(productsCommandsTopicName, event.getOrderId().toString(), command);
 
         orderHistoryService.add(event.getOrderId(), OrderStatus.CREATED);
     }
@@ -63,14 +63,14 @@ public class OrderSaga {
                 event.getProductQuantity()
         );
 
-        kafkaTemplate.send(paymentsCommandsTopicName, command);
+        kafkaTemplate.send(paymentsCommandsTopicName, event.getOrderId().toString(), command);
     }
 
     @KafkaHandler
     public void handleEvent(@Payload PaymentProcessedEvent event) {
         ApproveOrderCommand approveOrderCommand = new ApproveOrderCommand(event.getOrderId());
 
-        kafkaTemplate.send(ordersCommandsTopicName, approveOrderCommand);
+        kafkaTemplate.send(ordersCommandsTopicName, event.getOrderId().toString(), approveOrderCommand);
     }
 
     @KafkaHandler
@@ -86,20 +86,20 @@ public class OrderSaga {
                 paymentFailedEvent.getProductQuantity()
         );
 
-        kafkaTemplate.send(productsCommandsTopicName, cancelProductReservationCommand);
+        kafkaTemplate.send(productsCommandsTopicName, paymentFailedEvent.getOrderId().toString(), cancelProductReservationCommand);
     }
 
     @KafkaHandler
     public void handleEvent(@Payload ProductReservationCancelledEvent productReservationCancelledEvent) {
         RejectOrderCommand rejectOrderCommand = new RejectOrderCommand(productReservationCancelledEvent.getOrderId());
-        kafkaTemplate.send(ordersCommandsTopicName, rejectOrderCommand);
+        kafkaTemplate.send(ordersCommandsTopicName, productReservationCancelledEvent.getOrderId().toString(), rejectOrderCommand);
         orderHistoryService.add(productReservationCancelledEvent.getOrderId(), OrderStatus.REJECTED);
     }
 
     @KafkaHandler
     public void handleEvent(@Payload ProductReservationFailedEvent productReservationFailedEvent) {
         RejectOrderCommand rejectOrderCommand = new RejectOrderCommand(productReservationFailedEvent.getOrderId());
-        kafkaTemplate.send(ordersCommandsTopicName, rejectOrderCommand);
+        kafkaTemplate.send(ordersCommandsTopicName, productReservationFailedEvent.getOrderId().toString(), rejectOrderCommand);
         orderHistoryService.add(productReservationFailedEvent.getOrderId(), OrderStatus.REJECTED);
     }
 }
