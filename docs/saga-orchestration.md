@@ -130,69 +130,12 @@ having a global rollback.
 **Choreography — the workflow is the chain.** No component holds the whole flow. Each service
 reacts to a fact and publishes the next one:
 
-```mermaid
-sequenceDiagram
-    participant O as Orders
-    participant P as Products
-    participant Pay as Payments
-
-    O->>P: T1 · OrderCreatedEvent
-    alt stock available
-        P->>Pay: T2 · ProductReservedEvent
-        alt payment succeeds
-            Pay->>O: T3 · PaymentProcessedEvent
-            Note over O: APPROVED
-        else payment fails
-            rect rgb(253, 245, 241)
-            Pay->>P: PaymentFailedEvent
-            P->>O: C1 · ProductReservationCancelledEvent (stock released)
-            Note over O: REJECTED
-            end
-        end
-    else stock unavailable
-        rect rgb(253, 245, 241)
-        P->>O: ProductReservationFailedEvent
-        Note over O: REJECTED · no compensation needed
-        end
-    end
-```
+![Choreography: Orders emits OrderCreatedEvent, Products reserves stock and emits ProductReservedEvent, Payments charges and emits PaymentProcessedEvent; stock failure rejects the order, and payment failure releases the reserved stock before rejection](images/saga-choreography.svg)
 
 **Orchestration — the workflow is a decision table.** One component sends commands and
 consumes the resulting facts:
 
-```mermaid
-sequenceDiagram
-    participant O as Orders
-    participant Orch as Saga orchestrator
-    participant P as Products
-    participant Pay as Payments
-
-    O->>Orch: OrderCreatedEvent
-    Orch->>P: T1 · ReserveProductCommand
-    alt stock available
-        P-->>Orch: ProductReservedEvent
-        Orch->>Pay: T2 · ProcessPaymentCommand
-        alt payment succeeds
-            Pay-->>Orch: PaymentProcessedEvent
-            Orch->>O: T3 · ApproveOrderCommand
-            Note over O: APPROVED
-        else payment fails
-            rect rgb(253, 245, 241)
-            Pay-->>Orch: PaymentFailedEvent
-            Orch->>P: C1 · CancelProductReservationCommand
-            P-->>Orch: ProductReservationCancelledEvent
-            Orch->>O: RejectOrderCommand
-            Note over O: REJECTED
-            end
-        end
-    else stock unavailable
-        rect rgb(253, 245, 241)
-        P-->>Orch: ProductReservationFailedEvent
-        Orch->>O: RejectOrderCommand
-        Note over O: REJECTED · no compensation needed
-        end
-    end
-```
+![Orchestration: the saga orchestrator drives reserve, charge and approve commands; stock failure rejects the order, and payment failure triggers CancelProductReservationCommand before rejection](images/saga-orchestration.svg)
 
 ## 5. The example: placing an order
 
