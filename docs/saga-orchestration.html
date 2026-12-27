@@ -271,103 +271,11 @@
 
   <h3>Choreography — the workflow is the chain</h3>
   <p>No component holds the whole flow. Each service reacts to a fact and publishes the next one:</p>
-  <svg viewBox="0 0 760 490" class="diagram" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Choreography: event-driven saga with stock and payment failure paths">
-    <defs>
-      <marker id="chArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#b66a32"/></marker>
-      <marker id="chFail" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#a44b38"/></marker>
-    </defs>
-    <rect class="svg-box-hot" x="30" y="10" width="150" height="34" rx="8"/>
-    <text class="svg-label" x="105" y="32" text-anchor="middle">Orders</text>
-    <rect class="svg-box" x="305" y="10" width="150" height="34" rx="8"/>
-    <text class="svg-label" x="380" y="32" text-anchor="middle">Products</text>
-    <rect class="svg-box" x="575" y="10" width="150" height="34" rx="8"/>
-    <text class="svg-label" x="650" y="32" text-anchor="middle">Payments</text>
-    <line class="svg-line" x1="105" y1="44" x2="105" y2="476"/>
-    <line class="svg-line" x1="380" y1="44" x2="380" y2="476"/>
-    <line class="svg-line" x1="650" y1="44" x2="650" y2="476"/>
-    <line class="svg-arrow" x1="105" y1="72" x2="370" y2="72" marker-end="url(#chArrow)"/>
-    <text class="svg-small" x="237" y="64" text-anchor="middle">T1 · OrderCreatedEvent</text>
-    <rect class="svg-band-ok" x="15" y="92" width="730" height="132" rx="6"/>
-    <text class="svg-band-label-ok" x="26" y="108">HAPPY PATH</text>
-    <line class="svg-arrow" x1="380" y1="142" x2="640" y2="142" marker-end="url(#chArrow)"/>
-    <text class="svg-small" x="510" y="134" text-anchor="middle">T2 · ProductReservedEvent</text>
-    <line class="svg-arrow" x1="650" y1="182" x2="115" y2="182" marker-end="url(#chArrow)"/>
-    <text class="svg-small" x="382" y="174" text-anchor="middle">T3 · PaymentProcessedEvent</text>
-    <rect class="svg-ok-box" x="35" y="192" width="140" height="24" rx="6"/>
-    <text class="svg-status-ok" x="105" y="209" text-anchor="middle">APPROVED</text>
-    <rect class="svg-band-fail" x="15" y="238" width="730" height="92" rx="6"/>
-    <text class="svg-band-label-fail" x="26" y="254">FAILURE · STOCK UNAVAILABLE</text>
-    <line class="svg-arrow-fail" x1="380" y1="288" x2="115" y2="288" marker-end="url(#chFail)"/>
-    <text class="svg-small" x="247" y="280" text-anchor="middle">ProductReservationFailedEvent</text>
-    <rect class="svg-fail-box" x="35" y="296" width="200" height="24" rx="6"/>
-    <text class="svg-status-fail" x="135" y="313" text-anchor="middle">REJECTED · no compensation</text>
-    <rect class="svg-band-fail" x="15" y="344" width="730" height="132" rx="6"/>
-    <text class="svg-band-label-fail" x="26" y="360">FAILURE · PAYMENT FAILED</text>
-    <line class="svg-arrow-fail" x1="650" y1="394" x2="390" y2="394" marker-end="url(#chFail)"/>
-    <text class="svg-small" x="520" y="386" text-anchor="middle">PaymentFailedEvent</text>
-    <line class="svg-arrow-fail" x1="380" y1="434" x2="115" y2="434" marker-end="url(#chFail)"/>
-    <text class="svg-small" x="247" y="426" text-anchor="middle">C1 · ProductReservationCancelledEvent</text>
-    <rect class="svg-fail-box" x="35" y="442" width="200" height="24" rx="6"/>
-    <text class="svg-status-fail" x="135" y="459" text-anchor="middle">REJECTED · stock released</text>
-  </svg>
+  <img class="diagram" src="images/saga-choreography.svg" alt="Choreography: event-driven saga with stock and payment failure paths">
 
   <h3>Orchestration — the workflow is a decision table</h3>
   <p>One component sends commands and consumes the resulting facts:</p>
-  <svg viewBox="0 0 760 640" class="diagram" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Orchestration: central orchestrator with stock and payment failure paths">
-    <defs>
-      <marker id="orchArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#b66a32"/></marker>
-      <marker id="orchFail" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#a44b38"/></marker>
-    </defs>
-    <rect class="svg-box-hot" x="25" y="10" width="150" height="38" rx="8"/>
-    <text class="svg-label" x="100" y="34" text-anchor="middle">Orders</text>
-    <rect class="svg-box-hot" x="215" y="10" width="170" height="38" rx="8"/>
-    <text class="svg-label" x="300" y="29" text-anchor="middle">Orchestrator</text>
-    <text class="svg-tiny" x="300" y="43" text-anchor="middle">decision table</text>
-    <rect class="svg-box" x="420" y="10" width="140" height="38" rx="8"/>
-    <text class="svg-label" x="490" y="34" text-anchor="middle">Products</text>
-    <rect class="svg-box" x="610" y="10" width="140" height="38" rx="8"/>
-    <text class="svg-label" x="680" y="34" text-anchor="middle">Payments</text>
-    <line class="svg-line" x1="100" y1="48" x2="100" y2="624"/>
-    <line class="svg-line" x1="300" y1="48" x2="300" y2="624"/>
-    <line class="svg-line" x1="490" y1="48" x2="490" y2="624"/>
-    <line class="svg-line" x1="680" y1="48" x2="680" y2="624"/>
-    <line class="svg-arrow" x1="100" y1="74" x2="290" y2="74" marker-end="url(#orchArrow)"/>
-    <text class="svg-small" x="195" y="66" text-anchor="middle">OrderCreatedEvent</text>
-    <line class="svg-arrow" x1="300" y1="106" x2="480" y2="106" marker-end="url(#orchArrow)"/>
-    <text class="svg-small" x="390" y="98" text-anchor="middle">T1 · ReserveProductCommand</text>
-    <rect class="svg-band-ok" x="15" y="126" width="730" height="178" rx="6"/>
-    <text class="svg-band-label-ok" x="26" y="142">HAPPY PATH</text>
-    <line class="svg-arrow" x1="490" y1="172" x2="310" y2="172" marker-end="url(#orchArrow)"/>
-    <text class="svg-small" x="400" y="164" text-anchor="middle">ProductReservedEvent</text>
-    <line class="svg-arrow" x1="300" y1="204" x2="670" y2="204" marker-end="url(#orchArrow)"/>
-    <text class="svg-small" x="485" y="196" text-anchor="middle">T2 · ProcessPaymentCommand</text>
-    <line class="svg-arrow" x1="680" y1="236" x2="310" y2="236" marker-end="url(#orchArrow)"/>
-    <text class="svg-small" x="495" y="228" text-anchor="middle">PaymentProcessedEvent</text>
-    <line class="svg-arrow" x1="300" y1="268" x2="110" y2="268" marker-end="url(#orchArrow)"/>
-    <text class="svg-small" x="205" y="260" text-anchor="middle">T3 · ApproveOrderCommand</text>
-    <rect class="svg-ok-box" x="30" y="276" width="140" height="22" rx="6"/>
-    <text class="svg-status-ok" x="100" y="292" text-anchor="middle">APPROVED</text>
-    <rect class="svg-band-fail" x="15" y="318" width="730" height="112" rx="6"/>
-    <text class="svg-band-label-fail" x="26" y="334">FAILURE · STOCK UNAVAILABLE</text>
-    <line class="svg-arrow-fail" x1="490" y1="364" x2="310" y2="364" marker-end="url(#orchFail)"/>
-    <text class="svg-small" x="400" y="356" text-anchor="middle">ProductReservationFailedEvent</text>
-    <line class="svg-arrow-fail" x1="300" y1="398" x2="110" y2="398" marker-end="url(#orchFail)"/>
-    <text class="svg-small" x="205" y="390" text-anchor="middle">RejectOrderCommand</text>
-    <rect class="svg-fail-box" x="30" y="406" width="200" height="22" rx="6"/>
-    <text class="svg-status-fail" x="130" y="422" text-anchor="middle">REJECTED · no compensation</text>
-    <rect class="svg-band-fail" x="15" y="444" width="730" height="182" rx="6"/>
-    <text class="svg-band-label-fail" x="26" y="460">FAILURE · PAYMENT FAILED</text>
-    <line class="svg-arrow-fail" x1="680" y1="492" x2="310" y2="492" marker-end="url(#orchFail)"/>
-    <text class="svg-small" x="495" y="484" text-anchor="middle">PaymentFailedEvent</text>
-    <line class="svg-arrow-fail" x1="300" y1="524" x2="480" y2="524" marker-end="url(#orchFail)"/>
-    <text class="svg-small" x="390" y="516" text-anchor="middle">C1 · CancelProductReservationCommand</text>
-    <line class="svg-arrow-fail" x1="490" y1="556" x2="310" y2="556" marker-end="url(#orchFail)"/>
-    <text class="svg-small" x="400" y="548" text-anchor="middle">ProductReservationCancelledEvent</text>
-    <line class="svg-arrow-fail" x1="300" y1="588" x2="110" y2="588" marker-end="url(#orchFail)"/>
-    <text class="svg-small" x="205" y="580" text-anchor="middle">RejectOrderCommand</text>
-    <rect class="svg-fail-box" x="30" y="596" width="200" height="22" rx="6"/>
-    <text class="svg-status-fail" x="130" y="612" text-anchor="middle">REJECTED · stock released</text>
-  </svg>
+  <img class="diagram" src="images/saga-orchestration.svg" alt="Orchestration: central orchestrator with stock and payment failure paths">
 
   <h2 id="s5"><span class="n">05</span>The example: placing an order</h2>
   <p>Here is the happy path, end to end. The client gets its response after step 1; everything else
