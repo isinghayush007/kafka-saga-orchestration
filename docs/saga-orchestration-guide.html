@@ -175,9 +175,9 @@
   .cm { color: #6f6a64; }
   .diagram { display: block; width: 100%; height: auto; margin: 8px 0 12px; }
   .diagram text { font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif; }
-  .svg-label { fill: #eee8e0; font-size: 11px; font-weight: 600; }
-  .svg-small { fill: #b5aea5; font-size: 9px; }
-  .svg-tiny { fill: #8d867f; font-size: 8px; }
+  .svg-label { fill: #eee8e0; font-size: 13px; font-weight: 600; }
+  .svg-small { fill: #b5aea5; font-size: 11px; }
+  .svg-tiny { fill: #8d867f; font-size: 10px; }
   .svg-accent { fill: #e0a16d; }
   .svg-box { fill: #171718; stroke: #45403a; stroke-width: 1; }
   .svg-box-hot { fill: #211a14; stroke: #c97b3f; stroke-width: 1.2; }
@@ -309,7 +309,7 @@
   <p class="small muted">Sagas trade atomicity for eventual consistency. Intermediate states are visible. Retries can duplicate work. A compensation can itself fail. The engineering work moves from “configure a transaction” to “design for recovery.”</p>
   <div class="callout warning">
     <div class="label">The honest trade</div>
-    <p class="small">A saga does not make a distributed system reliable by itself. It gives you a vocabulary and a structure for being deliberate about failure. The reliability comes from idempotency, durable state, bounded retries, dead-letter queues, and observability.</p>
+    <p class="small">A saga does not make a distributed system reliable by itself. It gives you a vocabulary and a structure for being deliberate about failure. The reliability comes from idempotency, durable state, deliberate retry policies, dead-letter queues, and observability.</p>
   </div>
   <div class="rule"></div>
   <p class="small muted"><strong>Inside this guide:</strong> architecture · happy-path sequence · compensation · code flow · idempotency and retries · design trade-offs · testing · production checklist.</p>
@@ -373,12 +373,11 @@
   </div>
   <table>
     <tr><th>Component</th><th>Owns</th><th>Publishes / consumes</th></tr>
-    <tr><td>Orders service</td><td>Order status and history</td><td>Consumes all saga topics; emits commands and order events</td></tr>
+    <tr><td>Orders service</td><td>Order status and history</td><td>Consumes domain events + order commands; emits commands and order events</td></tr>
     <tr><td>Products service</td><td>Inventory and reservations</td><td>Consumes product commands; emits reservation outcomes</td></tr>
     <tr><td>Payments service</td><td>Payment records</td><td>Consumes payment commands; emits payment outcomes</td></tr>
     <tr><td>Card processor</td><td>External authorization</td><td>HTTP only; called by payments</td></tr>
   </table>
-  <div class="callout success"><div class="label">Design note</div><p class="small">The orchestrator is a decision point, not a god service. It does not reserve stock or charge cards. It decides what should happen next.</p></div>
   <div class="page-foot"><span>Saga Orchestration</span><span class="num">03</span></div>
 </section>
 
@@ -427,7 +426,7 @@
       <h3>3. Charge, then approve</h3>
       <p class="small muted">Payments charges the card, persists the payment and emits `PaymentProcessedEvent`. The orchestrator turns that fact into an approval command.</p>
       <h3>4. Leave an audit trail</h3>
-      <p class="small muted">`OrderHistoryService` records status transitions so a client can query the saga rather than guessing from logs.</p>
+      <p class="small muted">`OrderHistoryService` records the CREATED, APPROVED and REJECTED milestones so a client can query the saga rather than guessing from logs.</p>
     </div>
   </div>
   <div class="page-foot"><span>Saga Orchestration</span><span class="num">04</span></div>
@@ -477,14 +476,14 @@
   </div>
   <h3 style="margin-top:8px">The state machine</h3>
   <table>
-    <tr><th>Current state</th><th>Incoming fact</th><th>Next action</th><th>Result</th></tr>
-    <tr><td>CREATED</td><td>ProductReserved</td><td>Send ProcessPaymentCommand</td><td>Awaiting payment</td></tr>
-    <tr><td>Awaiting payment</td><td>PaymentProcessed</td><td>Send ApproveOrderCommand</td><td>APPROVED</td></tr>
-    <tr><td>Awaiting payment</td><td>PaymentFailed</td><td>Send CancelProductReservationCommand</td><td>Compensating</td></tr>
-    <tr><td>Compensating</td><td>ProductReservationCancelled</td><td>Send RejectOrderCommand</td><td>REJECTED</td></tr>
+    <tr><th>Order status</th><th>Incoming fact</th><th>Next action</th><th>Result</th></tr>
+    <tr><td>CREATED</td><td>ProductReserved</td><td>Send ProcessPaymentCommand</td><td>Payment in flight</td></tr>
+    <tr><td>CREATED</td><td>PaymentProcessed</td><td>Send ApproveOrderCommand</td><td>APPROVED</td></tr>
+    <tr><td>CREATED</td><td>PaymentFailed</td><td>Send CancelProductReservationCommand</td><td>Compensating</td></tr>
+    <tr><td>CREATED</td><td>ProductReservationCancelled</td><td>Send RejectOrderCommand</td><td>REJECTED</td></tr>
     <tr><td>CREATED</td><td>ProductReservationFailed</td><td>Send RejectOrderCommand</td><td>REJECTED</td></tr>
   </table>
-  <div class="callout warning"><div class="label">Important</div><p class="small">Compensation is not always possible. A shipped parcel cannot be un-shipped; a sent email cannot be unsent. Design the user experience around that reality.</p></div>
+  <div class="callout warning"><div class="label">Important</div><p class="small">Compensation is not always possible. A shipped parcel cannot be un-shipped; a sent email cannot be unsent. Also note that “Payment in flight” and “Compensating” are logical phases: the persisted order status remains CREATED until approval or rejection. History records the orchestrator’s decisions; the order row changes when the command is consumed.</p></div>
   <div class="page-foot"><span>Saga Orchestration</span><span class="num">05</span></div>
 </section>
 
@@ -541,28 +540,29 @@
   <div class="eyebrow">Reliability</div>
   <h2>At-least-once is a<br>design constraint.</h2>
   <p class="lede">Kafka can retry a batch. A service can restart after a write but before its offset commits. The same command can arrive twice. Idempotency is how you make that boring.</p>
-  <div class="grid-2">
-    <div>
+  <div>
+    <div style="margin-bottom:10px">
       <h3>Inventory: reserve once per order</h3>
       <div class="code-title">products-service · ProductServiceImpl</div>
       <pre><code><span class="kw">return</span> reservationRepository.findById(orderId)
-    .flatMap(existing -&gt; validateExistingReservation(existing, desiredProduct))
-    .switchIfEmpty(Mono.defer(() -&gt;
-        reserveNew(desiredProduct, orderId)));</code></pre>
+    .flatMap(existing -&gt;
+            validateExistingReservation(
+                    existing, desiredProduct))
+    .switchIfEmpty(Mono.defer(
+            () -&gt; reserveNew(
+                    desiredProduct, orderId)));</code></pre>
       <p class="small muted">A `product_reservations` row is written in the same R2DBC transaction as the stock change. A replay finds the row and does not decrement stock again. Cancellation flips the row to `CANCELLED` and restores stock once.</p>
     </div>
     <div>
       <h3>Payment: one row per order</h3>
       <div class="code-title">payments-service · PaymentServiceImpl</div>
-      <pre><code><span class="kw">return</span> paymentRepository.findByOrderId(payment.getOrderId())
+      <pre><code><span class="kw">return</span> paymentRepository
+    .findByOrderId(payment.getOrderId())
     .map(<span class="kw">this</span>::toPayment)
-    .switchIfEmpty(Mono.defer(() -&gt; chargeAndPersist(payment)));</code></pre>
-      <p class="small muted">If the payment row exists, the service returns it without charging. A unique `order_id` backs the check.</p>
+    .switchIfEmpty(Mono.defer(
+            () -&gt; chargeAndPersist(payment)));</code></pre>
+      <p class="small muted">If the payment row exists, the service returns it without charging. A unique `order_id` backs the check. Two overlapping deliveries can still both call the processor before either inserts; serialize per order or enforce idempotency at the processor.</p>
     </div>
-  </div>
-  <div class="callout warning">
-    <div class="label">The external-charge gap</div>
-    <p class="small">Database idempotency cannot undo a charge that already left the building. If the card processor accepts the charge and the service dies before saving the payment, a retry can charge again. The real fix is a processor-supported idempotency key or charge reconciliation—an outbox alone does not make the external call atomic.</p>
   </div>
   <h3 style="margin-top:14px">The transaction boundary</h3>
   <svg viewBox="0 0 760 245" class="diagram" role="img" aria-label="Kafka transaction boundary versus external systems">
@@ -583,7 +583,6 @@
     <line class="svg-arrow-muted" x1="420" y1="140" x2="490" y2="160" marker-end="url(#boundaryArrow)"/>
     <text class="svg-tiny" x="380" y="232" text-anchor="middle">Atomic together: consumed offsets + outgoing Kafka records. Not atomic: your database and the outside world.</text>
   </svg>
-  <p class="small muted">This is why the implementation uses idempotency checks, a unique payment order id, DLQs, bounded batches and explicit failure events. Kafka’s transaction is necessary, not sufficient.</p>
   <div class="page-foot"><span>Saga Orchestration</span><span class="num">07</span></div>
 </section>
 
@@ -595,12 +594,13 @@
   <p class="lede">The happy path is the demo. The retry path is the system. Decide what happens when a record is malformed, a participant is down, or a batch is replayed.</p>
   <table>
     <tr><th>Failure</th><th>What the implementation does</th><th>What to watch</th></tr>
-    <tr><td>Malformed payload</td><td>`ErrorHandlingDeserializer`; record goes to a DLQ with headers</td><td>DLQ rate and payload diagnosis</td></tr>
+    <tr><td>Malformed payload</td><td>`ErrorHandlingDeserializer`; record goes to a DLQ (orders keeps headers)</td><td>DLQ rate and payload diagnosis</td></tr>
     <tr><td>Unsupported payload</td><td>Publishes a DLQ envelope and commits the batch</td><td>Contract/version mismatches</td></tr>
-    <tr><td>Business failure</td><td>Emits a failure event; saga compensates</td><td>Compensation rate and reason</td></tr>
-    <tr><td>Transient infrastructure error</td><td>Abort transaction; retry with backoff</td><td>Retry count, consumer lag</td></tr>
-    <tr><td>Duplicate delivery</td><td>Reservation/payment/history idempotency checks</td><td>Duplicate-key and no-op counts</td></tr>
-    <tr><td>Poison record</td><td>Permanent errors route to DLQ; transient errors retry</td><td>DLQ depth and age</td></tr>
+    <tr><td>Business failure</td><td>Emits a failure event; the saga rejects or compensates</td><td>Compensation rate and reason</td></tr>
+    <tr><td>Processor unavailable / 5xx / 429</td><td>Payment failure event; stock is released and order rejected</td><td>Processor health and failure mix</td></tr>
+    <tr><td>Database or Kafka error</td><td>Abort transaction; retry with a fixed delay in this demo</td><td>Retry count and consumer lag</td></tr>
+    <tr><td>Duplicate delivery</td><td>Reservation/history checks; payment dedupe is DB-backed</td><td>Duplicate charges and no-op counts</td></tr>
+    <tr><td>Poison record</td><td>Permanent data errors route to DLQ; transient errors retry</td><td>DLQ depth and age</td></tr>
     <tr><td>Slow participant</td><td>Read timeouts and bounded batches</td><td>p95/p99 latency, timeouts</td></tr>
   </table>
   <div class="grid-2">
@@ -689,7 +689,7 @@
     <tr><td>Service logic</td><td>`ProductServiceImplTest`, `PaymentServiceImplTest`</td><td>Reservation, cancellation and idempotency</td></tr>
     <tr><td>Consumer dispatch</td><td>`OrdersKafkaConsumerTest`, `ProductsCommandsConsumerTest`</td><td>Correct command/event for each input</td></tr>
     <tr><td>Transaction lifecycle</td><td>`OrdersKafkaConsumerTest` transaction tests</td><td>Commit on success; abort on transient failure</td></tr>
-    <tr><td>End-to-end flow</td><td>`OrderServiceImplIT`, `PaymentsCommandsHandlerIT`, `ProductCommandsHandlerIT`</td><td>Real Kafka + R2DBC + HTTP semantics</td></tr>
+    <tr><td>Service integration</td><td>`OrderServiceImplIT`, `PaymentsCommandsHandlerIT`, `ProductCommandsHandlerIT`</td><td>Real Kafka + R2DBC; a multi-service HTTP journey still needs a dedicated environment</td></tr>
   </table>
   <h3 style="margin-top:14px">What to measure in production</h3>
   <div class="stat-row">
@@ -718,7 +718,6 @@
       </ul>
     </div>
   </div>
-  <div class="callout success"><div class="label">A good dashboard</div><p class="small">Shows the business workflow first, then the infrastructure underneath it. “Orders stuck” is the alert; Kafka lag is one possible cause.</p></div>
   <div class="page-foot"><span>Saga Orchestration</span><span class="num">10</span></div>
 </section>
 
@@ -789,7 +788,7 @@
     <p><strong>Treat events as facts.</strong> `ProductReservedEvent` means stock is reserved. Commands such as `ReserveProductCommand` express intent. The distinction keeps the design honest.</p>
     <p><strong>Assume duplicates.</strong> Design every handler so that seeing the same command twice is safe. The database constraint is the last line of defense, not the first.</p>
     <p><strong>Write the failure path first.</strong> A happy-path demo is easy. The quality of a saga is visible in what happens when the second step fails after the first one succeeded.</p>
-    <p><strong>Keep the user informed.</strong> Order history is a product feature, not just an operational log. “Payment failed, reservation released” is better than a spinner that never ends.</p>
+    <p><strong>Keep the user informed.</strong> Order history is a product feature, not just an operational log. “Order rejected” is better than a spinner that never ends; events and logs explain the compensation behind it.</p>
   </div>
   <div class="callout success">
     <div class="label">The short version</div>
@@ -804,7 +803,6 @@
     <tr><td>Data consistency</td><td>Pat Helland’s writing on distributed data and eventual consistency</td></tr>
   </table>
   <div class="rule"></div>
-  <p class="small muted">This guide describes the `kafka-saga-orchestration` reference implementation. It is intentionally small enough to read in one sitting, and explicit about the parts a production payment system still needs.</p>
   <div class="page-foot"><span>Saga Orchestration · A Practical Field Guide</span><span class="num">12</span></div>
 </section>
 
