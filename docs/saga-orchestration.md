@@ -123,33 +123,75 @@ The companion project uses orchestration. `OrdersKafkaConsumer` contains no busi
 it maps incoming facts to outgoing commands. Products and payments own their data and their
 rules. That division of labour is what keeps the orchestrator from becoming a god object.
 
-The same flow looks different depending on who decides the next step.
+The same flow looks different depending on who decides the next step. In both diagrams, `T` marks
+a forward step and `C` a compensating step. Read the shaded failure branches as the price of not
+having a global rollback.
 
 **Choreography — the workflow is the chain.** No component holds the whole flow. Each service
 reacts to a fact and publishes the next one:
 
 ```mermaid
-flowchart LR
-    O["Orders"] -->|OrderCreatedEvent| P["Products"]
-    P -->|ProductReservedEvent| Pay["Payments"]
-    Pay -->|PaymentProcessedEvent| A["Orders: approve"]
-    P -.->|ReservationFailedEvent| R["Orders: reject"]
-    Pay -.->|PaymentFailedEvent| C["Products: release stock"]
+sequenceDiagram
+    participant O as Orders
+    participant P as Products
+    participant Pay as Payments
+
+    O->>P: T1 · OrderCreatedEvent
+    alt stock available
+        P->>Pay: T2 · ProductReservedEvent
+        alt payment succeeds
+            Pay->>O: T3 · PaymentProcessedEvent
+            Note over O: APPROVED
+        else payment fails
+            rect rgb(253, 245, 241)
+            Pay->>P: PaymentFailedEvent
+            P->>O: C1 · ProductReservationCancelledEvent (stock released)
+            Note over O: REJECTED
+            end
+        end
+    else stock unavailable
+        rect rgb(253, 245, 241)
+        P->>O: ProductReservationFailedEvent
+        Note over O: REJECTED · no compensation needed
+        end
+    end
 ```
 
 **Orchestration — the workflow is a decision table.** One component sends commands and
 consumes the resulting facts:
 
 ```mermaid
-flowchart TB
-    Orch["Saga orchestrator<br/>OrdersKafkaConsumer"]
-    Orch -->|ReserveProductCommand| P["Products"]
-    P -->|ProductReservedEvent| Orch
-    Orch -->|ProcessPaymentCommand| Pay["Payments"]
-    Pay -->|PaymentProcessedEvent| Orch
-    Orch -->|ApproveOrderCommand| O["Orders"]
-    Pay -.->|PaymentFailedEvent| Orch
-    Orch -.->|CancelProductReservationCommand| P
+sequenceDiagram
+    participant O as Orders
+    participant Orch as Saga orchestrator
+    participant P as Products
+    participant Pay as Payments
+
+    O->>Orch: OrderCreatedEvent
+    Orch->>P: T1 · ReserveProductCommand
+    alt stock available
+        P-->>Orch: ProductReservedEvent
+        Orch->>Pay: T2 · ProcessPaymentCommand
+        alt payment succeeds
+            Pay-->>Orch: PaymentProcessedEvent
+            Orch->>O: T3 · ApproveOrderCommand
+            Note over O: APPROVED
+        else payment fails
+            rect rgb(253, 245, 241)
+            Pay-->>Orch: PaymentFailedEvent
+            Orch->>P: C1 · CancelProductReservationCommand
+            P-->>Orch: ProductReservationCancelledEvent
+            Orch->>O: RejectOrderCommand
+            Note over O: REJECTED
+            end
+        end
+    else stock unavailable
+        rect rgb(253, 245, 241)
+        P-->>Orch: ProductReservationFailedEvent
+        Orch->>O: RejectOrderCommand
+        Note over O: REJECTED · no compensation needed
+        end
+    end
 ```
 
 ## 5. The example: placing an order
