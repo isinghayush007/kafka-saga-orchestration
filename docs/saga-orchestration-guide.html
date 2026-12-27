@@ -175,9 +175,9 @@
   .cm { color: #6f6a64; }
   .diagram { display: block; width: 100%; height: auto; margin: 8px 0 12px; }
   .diagram text { font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif; }
-  .svg-label { fill: #eee8e0; font-size: 13px; font-weight: 600; }
-  .svg-small { fill: #b5aea5; font-size: 11px; }
-  .svg-tiny { fill: #8d867f; font-size: 10px; }
+  .svg-label { fill: #eee8e0; font-size: 16px; font-weight: 600; }
+  .svg-small { fill: #b5aea5; font-size: 14px; }
+  .svg-tiny { fill: #8d867f; font-size: 12px; }
   .svg-accent { fill: #e0a16d; }
   .svg-box { fill: #171718; stroke: #45403a; stroke-width: 1; }
   .svg-box-hot { fill: #211a14; stroke: #c97b3f; stroke-width: 1.2; }
@@ -474,7 +474,7 @@
       <p class="small muted">The orchestrator compensates the earlier reservation first, then rejects the order. The compensation has its own event.</p>
     </div>
   </div>
-  <h3 style="margin-top:8px">The state machine</h3>
+  <h3 style="margin-top:8px">The logical dispatch map</h3>
   <table>
     <tr><th>Order status</th><th>Incoming fact</th><th>Next action</th><th>Result</th></tr>
     <tr><td>CREATED</td><td>ProductReserved</td><td>Send ProcessPaymentCommand</td><td>Payment in flight</td></tr>
@@ -483,7 +483,7 @@
     <tr><td>CREATED</td><td>ProductReservationCancelled</td><td>Send RejectOrderCommand</td><td>REJECTED</td></tr>
     <tr><td>CREATED</td><td>ProductReservationFailed</td><td>Send RejectOrderCommand</td><td>REJECTED</td></tr>
   </table>
-  <div class="callout warning"><div class="label">Important</div><p class="small">Compensation is not always possible. A shipped parcel cannot be un-shipped; a sent email cannot be unsent. Also note that “Payment in flight” and “Compensating” are logical phases: the persisted order status remains CREATED until approval or rejection. History records the orchestrator’s decisions; the order row changes when the command is consumed.</p></div>
+  <div class="callout warning"><div class="label">Important</div><p class="small">Compensation is not always possible. A shipped parcel cannot be un-shipped; a sent email cannot be unsent. Also, this is a <em>logical dispatch map</em>, not a guarded state machine: dispatch is by payload type, and status assignment does not check the current value. “Payment in flight” and “Compensating” are logical phases; the persisted status remains CREATED until approval or rejection.</p></div>
   <div class="page-foot"><span>Saga Orchestration</span><span class="num">05</span></div>
 </section>
 
@@ -594,15 +594,16 @@
   <p class="lede">The happy path is the demo. The retry path is the system. Decide what happens when a record is malformed, a participant is down, or a batch is replayed.</p>
   <table>
     <tr><th>Failure</th><th>What the implementation does</th><th>What to watch</th></tr>
-    <tr><td>Malformed payload</td><td>`ErrorHandlingDeserializer`; record goes to a DLQ (orders keeps headers)</td><td>DLQ rate and payload diagnosis</td></tr>
-    <tr><td>Unsupported payload</td><td>Publishes a DLQ envelope and commits the batch</td><td>Contract/version mismatches</td></tr>
-    <tr><td>Business failure</td><td>Emits a failure event; the saga rejects or compensates</td><td>Compensation rate and reason</td></tr>
-    <tr><td>Processor unavailable / 5xx / 429</td><td>Payment failure event; stock is released and order rejected</td><td>Processor health and failure mix</td></tr>
-    <tr><td>Database or Kafka error</td><td>Abort transaction; retry with a fixed delay in this demo</td><td>Retry count and consumer lag</td></tr>
+    <tr><td>Malformed / unsupported payload</td><td>DLQ envelope; orders keeps headers</td><td>DLQ rate and payload diagnosis</td></tr>
+    <tr><td>Orders: database / Kafka error</td><td>Abort transaction; retry on a fixed delay</td><td>Retry count and consumer lag</td></tr>
+    <tr><td>Products: reservation error</td><td>`ProductReservationFailedEvent`; order rejected</td><td>Failure reason and stock consistency</td></tr>
+    <tr><td>Payments: processor unavailable / 4xx / 5xx / 429</td><td>`PaymentFailedEvent`; stock released, order rejected</td><td>Processor health and failure mix</td></tr>
+    <tr><td>Payments: unexpected error</td><td>Abort transaction; retry on a fixed delay</td><td>Retries and missing payment rows</td></tr>
     <tr><td>Duplicate delivery</td><td>Reservation/history checks; payment dedupe is DB-backed</td><td>Duplicate charges and no-op counts</td></tr>
-    <tr><td>Poison record</td><td>Permanent data errors route to DLQ; transient errors retry</td><td>DLQ depth and age</td></tr>
+    <tr><td>Permanent order data error</td><td>DLQ; transient errors retry</td><td>DLQ depth and age</td></tr>
     <tr><td>Slow participant</td><td>Read timeouts and bounded batches</td><td>p95/p99 latency, timeouts</td></tr>
   </table>
+  <p class="small muted">The three consumers use a fixed one-second delay with no retry limit in this demo. Production should add bounded retries, backoff and alerting.</p>
   <div class="grid-2">
     <div class="card">
       <h3>Bound the blast radius</h3>
