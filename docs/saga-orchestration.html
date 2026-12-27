@@ -124,8 +124,11 @@
     <p class="small">One order. Three services. Three databases. One business outcome. This guide is about the
     pattern that keeps that outcome consistent when no single database transaction can reach across
     the network — and about what you give up in return.</p>
-    <p class="small" style="margin-bottom:0">The ideas are general. The examples come from a small companion project you can run on a
+    <p class="small">The ideas are general. The examples come from a small companion project you can run on a
     laptop in a few minutes. Read the chapters in order, then do the labs at the end.</p>
+    <p class="small" style="margin-bottom:0">This HTML edition uses <strong>Liberation Mono</strong>, the
+    typeface of the original PDF field guide. The Markdown edition reads best on GitHub, which does not
+    allow a <code>.md</code> file to set its own font.</p>
   </div>
 
   <nav class="toc">
@@ -252,6 +255,54 @@
   <p>The companion project uses orchestration. <code>OrdersKafkaConsumer</code> contains no business
   rules — it maps incoming facts to outgoing commands. Products and payments own their data and their
   rules. That division of labour is what keeps the orchestrator from becoming a god object.</p>
+
+  <h3>Choreography — the workflow is the chain</h3>
+  <p>No component holds the whole flow. Each service reacts to a fact and publishes the next one:</p>
+  <svg viewBox="0 0 760 200" class="diagram" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Choreography: services react to each other's events in a chain">
+    <defs><marker id="chArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#b66a32"/></marker></defs>
+    <rect class="svg-box-hot" x="20" y="70" width="140" height="54" rx="10"/>
+    <text class="svg-label" x="90" y="102" text-anchor="middle">Orders</text>
+    <rect class="svg-box" x="220" y="70" width="140" height="54" rx="10"/>
+    <text class="svg-label" x="290" y="102" text-anchor="middle">Products</text>
+    <rect class="svg-box" x="420" y="70" width="140" height="54" rx="10"/>
+    <text class="svg-label" x="490" y="102" text-anchor="middle">Payments</text>
+    <rect class="svg-box-hot" x="600" y="70" width="140" height="54" rx="10"/>
+    <text class="svg-label" x="670" y="97" text-anchor="middle">Orders</text>
+    <text class="svg-tiny" x="670" y="114" text-anchor="middle">approve</text>
+    <line class="svg-arrow" x1="160" y1="97" x2="210" y2="97" marker-end="url(#chArrow)"/>
+    <text class="svg-tiny" x="185" y="58" text-anchor="middle">OrderCreatedEvent</text>
+    <line class="svg-arrow" x1="360" y1="97" x2="410" y2="97" marker-end="url(#chArrow)"/>
+    <text class="svg-tiny" x="385" y="58" text-anchor="middle">ProductReservedEvent</text>
+    <line class="svg-arrow" x1="560" y1="97" x2="590" y2="97" marker-end="url(#chArrow)"/>
+    <text class="svg-tiny" x="575" y="58" text-anchor="middle">PaymentProcessedEvent</text>
+    <text class="svg-tiny" x="380" y="165" text-anchor="middle">No central decider — each service reacts to the previous event.</text>
+    <text class="svg-tiny" x="380" y="183" text-anchor="middle">Failure events travel the same way, triggering rejection or a stock release.</text>
+  </svg>
+
+  <h3>Orchestration — the workflow is a decision table</h3>
+  <p>One component sends commands and consumes the resulting facts:</p>
+  <svg viewBox="0 0 760 250" class="diagram" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Orchestration: a central orchestrator exchanges commands and events with participants">
+    <defs><marker id="orchArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#b66a32"/></marker></defs>
+    <rect class="svg-box-hot" x="20" y="92" width="200" height="66" rx="10"/>
+    <text class="svg-label" x="120" y="120" text-anchor="middle">Saga orchestrator</text>
+    <text class="svg-small" x="120" y="140" text-anchor="middle">decision table</text>
+    <rect class="svg-box" x="540" y="15" width="190" height="56" rx="10"/>
+    <text class="svg-label" x="635" y="39" text-anchor="middle">Products</text>
+    <text class="svg-tiny" x="635" y="56" text-anchor="middle">reserve / release</text>
+    <rect class="svg-box" x="540" y="97" width="190" height="56" rx="10"/>
+    <text class="svg-label" x="635" y="121" text-anchor="middle">Payments</text>
+    <text class="svg-tiny" x="635" y="138" text-anchor="middle">charge</text>
+    <rect class="svg-box" x="540" y="179" width="190" height="56" rx="10"/>
+    <text class="svg-label" x="635" y="203" text-anchor="middle">Orders</text>
+    <text class="svg-tiny" x="635" y="220" text-anchor="middle">approve / reject</text>
+    <line class="svg-arrow" x1="220" y1="108" x2="530" y2="43" marker-start="url(#orchArrow)" marker-end="url(#orchArrow)"/>
+    <text class="svg-tiny" x="372" y="60" text-anchor="middle">commands / events</text>
+    <line class="svg-arrow" x1="220" y1="125" x2="530" y2="125" marker-start="url(#orchArrow)" marker-end="url(#orchArrow)"/>
+    <text class="svg-tiny" x="375" y="115" text-anchor="middle">commands / events</text>
+    <line class="svg-arrow" x1="220" y1="142" x2="530" y2="207" marker-start="url(#orchArrow)" marker-end="url(#orchArrow)"/>
+    <text class="svg-tiny" x="372" y="196" text-anchor="middle">commands / events</text>
+    <text class="svg-tiny" x="380" y="246" text-anchor="middle">The orchestrator sends commands; participants answer with facts.</text>
+  </svg>
 
   <h2 id="s5"><span class="n">05</span>The example: placing an order</h2>
   <p>Here is the happy path, end to end. The client gets its response after step 1; everything else
@@ -489,7 +540,7 @@ curl http://localhost:8080/orders/&lt;order-id&gt;/history</pre>
 
   <footer class="footer">
     <span><a href="https://github.com/isinghayush007/kafka-saga-orchestration">kafka-saga-orchestration</a></span>
-    <span><a href="saga-orchestration.md">Markdown edition</a> · <a href="saga-orchestration-guide.pdf">One-page field guide (PDF)</a></span>
+    <span><a href="saga-orchestration.md">Markdown edition</a></span>
   </footer>
 </div>
 </body>
