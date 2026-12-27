@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="490" viewBox="0 0 760 490" class="diagram" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Choreography: event-driven saga with stock and payment failure paths"><style>
+<![CDATA[
+text { font-family: "Liberation Mono", "Courier New", monospace; }
+.svg-label { fill: #1d1b19; font-size: 15px; font-weight: 700; }
+.svg-small { fill: #5d564f; font-size: 13px; }
+.svg-tiny { fill: #7a7169; font-size: 12px; }
+.svg-box { fill: #fff; stroke: #b9aea0; stroke-width: 1; }
+.svg-box-hot { fill: #fdf7ef; stroke: #b66a32; stroke-width: 1.2; }
+.svg-line { stroke: #c9bfb2; stroke-width: 1; }
+.svg-arrow { stroke: #b66a32; stroke-width: 1.5; fill: none; }
+.svg-arrow-fail { stroke: #a44b38; stroke-width: 1.5; fill: none; stroke-dasharray: 5 3; }
+.svg-band-ok { fill: #f3f8f4; stroke: #d8e6dc; stroke-width: 1; }
+.svg-band-fail { fill: #fdf5f1; stroke: #f0dcd4; stroke-width: 1; }
+.svg-band-label-ok { fill: #4f7b5c; font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.svg-band-label-fail { fill: #a44b38; font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.svg-ok-box { fill: #f3f8f4; stroke: #4f7b5c; stroke-width: 1.2; }
+.svg-fail-box { fill: #fdf5f1; stroke: #a44b38; stroke-width: 1.2; }
+.svg-status-ok { fill: #4f7b5c; font-size: 13px; font-weight: 700; }
+.svg-status-fail { fill: #a44b38; font-size: 13px; font-weight: 700; }
+]]>
+</style><rect x="0" y="0" width="760" height="490" fill="#ffffff"/>
+    <defs>
+      <marker id="chArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#b66a32"/></marker>
+      <marker id="chFail" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#a44b38"/></marker>
+    </defs>
+    <rect class="svg-box-hot" x="30" y="10" width="150" height="34" rx="8"/>
+    <text class="svg-label" x="105" y="32" text-anchor="middle">Orders</text>
+    <rect class="svg-box" x="305" y="10" width="150" height="34" rx="8"/>
+    <text class="svg-label" x="380" y="32" text-anchor="middle">Products</text>
+    <rect class="svg-box" x="575" y="10" width="150" height="34" rx="8"/>
+    <text class="svg-label" x="650" y="32" text-anchor="middle">Payments</text>
+    <line class="svg-line" x1="105" y1="44" x2="105" y2="476"/>
+    <line class="svg-line" x1="380" y1="44" x2="380" y2="476"/>
+    <line class="svg-line" x1="650" y1="44" x2="650" y2="476"/>
+    <line class="svg-arrow" x1="105" y1="72" x2="370" y2="72" marker-end="url(#chArrow)"/>
+    <text class="svg-small" x="237" y="64" text-anchor="middle">T1 · OrderCreatedEvent</text>
+    <rect class="svg-band-ok" x="15" y="92" width="730" height="132" rx="6"/>
+    <text class="svg-band-label-ok" x="26" y="108">HAPPY PATH</text>
+    <line class="svg-arrow" x1="380" y1="142" x2="640" y2="142" marker-end="url(#chArrow)"/>
+    <text class="svg-small" x="510" y="134" text-anchor="middle">T2 · ProductReservedEvent</text>
+    <line class="svg-arrow" x1="650" y1="182" x2="115" y2="182" marker-end="url(#chArrow)"/>
+    <text class="svg-small" x="382" y="174" text-anchor="middle">T3 · PaymentProcessedEvent</text>
+    <rect class="svg-ok-box" x="35" y="192" width="140" height="24" rx="6"/>
+    <text class="svg-status-ok" x="105" y="209" text-anchor="middle">APPROVED</text>
+    <rect class="svg-band-fail" x="15" y="238" width="730" height="92" rx="6"/>
+    <text class="svg-band-label-fail" x="26" y="254">FAILURE · STOCK UNAVAILABLE</text>
+    <line class="svg-arrow-fail" x1="380" y1="288" x2="115" y2="288" marker-end="url(#chFail)"/>
+    <text class="svg-small" x="247" y="280" text-anchor="middle">ProductReservationFailedEvent</text>
+    <rect class="svg-fail-box" x="35" y="296" width="200" height="24" rx="6"/>
+    <text class="svg-status-fail" x="135" y="313" text-anchor="middle">REJECTED · no compensation</text>
+    <rect class="svg-band-fail" x="15" y="344" width="730" height="132" rx="6"/>
+    <text class="svg-band-label-fail" x="26" y="360">FAILURE · PAYMENT FAILED</text>
+    <line class="svg-arrow-fail" x1="650" y1="394" x2="390" y2="394" marker-end="url(#chFail)"/>
+    <text class="svg-small" x="520" y="386" text-anchor="middle">PaymentFailedEvent</text>
+    <line class="svg-arrow-fail" x1="380" y1="434" x2="115" y2="434" marker-end="url(#chFail)"/>
+    <text class="svg-small" x="247" y="426" text-anchor="middle">C1 · ProductReservationCancelledEvent</text>
+    <rect class="svg-fail-box" x="35" y="442" width="200" height="24" rx="6"/>
+    <text class="svg-status-fail" x="135" y="459" text-anchor="middle">REJECTED · stock released</text>
+  </svg>
