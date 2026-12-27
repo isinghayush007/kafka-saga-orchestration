@@ -10,6 +10,10 @@
 > [kafka-saga-orchestration](https://github.com/isinghayush007/kafka-saga-orchestration),
 > which you can run on a laptop in a few minutes. Read the chapters in order, then do the
 > labs at the end.
+>
+> **A note on type:** GitHub does not let a Markdown file set its own font. If you want the
+> look of the original PDF field guide (Liberation Mono), read the
+> [HTML edition](saga-orchestration.html) instead.
 
 ---
 
@@ -118,6 +122,35 @@ when it misbehaves.
 The companion project uses orchestration. `OrdersKafkaConsumer` contains no business rules —
 it maps incoming facts to outgoing commands. Products and payments own their data and their
 rules. That division of labour is what keeps the orchestrator from becoming a god object.
+
+The same flow looks different depending on who decides the next step.
+
+**Choreography — the workflow is the chain.** No component holds the whole flow. Each service
+reacts to a fact and publishes the next one:
+
+```mermaid
+flowchart LR
+    O["Orders"] -->|OrderCreatedEvent| P["Products"]
+    P -->|ProductReservedEvent| Pay["Payments"]
+    Pay -->|PaymentProcessedEvent| A["Orders: approve"]
+    P -.->|ReservationFailedEvent| R["Orders: reject"]
+    Pay -.->|PaymentFailedEvent| C["Products: release stock"]
+```
+
+**Orchestration — the workflow is a decision table.** One component sends commands and
+consumes the resulting facts:
+
+```mermaid
+flowchart TB
+    Orch["Saga orchestrator<br/>OrdersKafkaConsumer"]
+    Orch -->|ReserveProductCommand| P["Products"]
+    P -->|ProductReservedEvent| Orch
+    Orch -->|ProcessPaymentCommand| Pay["Payments"]
+    Pay -->|PaymentProcessedEvent| Orch
+    Orch -->|ApproveOrderCommand| O["Orders"]
+    Pay -.->|PaymentFailedEvent| Orch
+    Orch -.->|CancelProductReservationCommand| P
+```
 
 ## 5. The example: placing an order
 
@@ -384,5 +417,4 @@ fact, every fact has a next decision, and every decision has a way back.
 ---
 
 *[kafka-saga-orchestration](https://github.com/isinghayush007/kafka-saga-orchestration) ·
-[One-page field guide (PDF)](saga-orchestration-guide.pdf) ·
 [HTML edition of this guide](saga-orchestration.html)*
