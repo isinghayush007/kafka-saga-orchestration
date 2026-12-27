@@ -3,805 +3,396 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Saga Orchestration — A Practical Field Guide</title>
+<title>Saga Orchestration — One-Page Field Guide</title>
 <style>
   :root {
-    --bg: #0b0b0c;
-    --panel: #141415;
-    --panel-2: #191819;
-    --text: #f2eee8;
-    --muted: #b5aea5;
-    --faint: #7f7871;
-    --accent: #c97b3f;
-    --accent-soft: #e0a16d;
-    --line: #37322d;
-    --code: #101011;
-    --success: #86b89a;
-    --danger: #d68471;
+    --ink: #1d1b19;
+    --muted: #6f675f;
+    --faint: #8d847b;
+    --accent: #b66a32;
+    --accent-dark: #8f4f20;
+    --line: #ddd5ca;
+    --soft: #f7f4ef;
+    --code: #f5f2ed;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  html, body { margin: 0; padding: 0; background: #fff; color: var(--ink); }
   body {
-    font-family: "Avenir Next", "Helvetica Neue", "Segoe UI", Arial, sans-serif;
-    font-size: 10.4pt;
-    line-height: 1.55;
+    font-family: "Liberation Mono", "Courier New", monospace;
+    font-size: 7.6pt;
+    line-height: 1.34;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  @page { size: A4; margin: 0; }
-  .page {
-    width: 210mm;
+  @page { size: A3 landscape; margin: 0; }
+  .sheet {
+    width: 420mm;
     height: 297mm;
-    padding: 17mm 18mm 18mm;
+    padding: 10mm 12mm 11mm;
     position: relative;
     overflow: hidden;
-    page-break-after: always;
-    background:
-      radial-gradient(circle at 88% 8%, rgba(201,123,63,.09), transparent 28%),
-      var(--bg);
+    background: #fff;
   }
-  .page:last-child { page-break-after: auto; }
-  .page-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-bottom: 1px solid var(--line);
-    padding-bottom: 8px;
-    margin-bottom: 20px;
-    font-size: 8pt;
-    letter-spacing: .18em;
-    text-transform: uppercase;
-    color: var(--faint);
+  .top {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 12px;
+    align-items: end;
+    border-bottom: 2px solid var(--ink);
+    padding-bottom: 7px;
+    margin-bottom: 8px;
   }
-  .page-head .kicker { color: var(--accent-soft); }
-  .page-foot {
-    position: absolute;
-    left: 18mm;
-    right: 18mm;
-    bottom: 10mm;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-top: 1px solid var(--line);
-    padding-top: 7px;
-    color: var(--faint);
-    font-size: 8pt;
-    letter-spacing: .08em;
-    text-transform: uppercase;
-  }
-  .page-foot .num { color: var(--accent-soft); font-variant-numeric: tabular-nums; }
-  h1, h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: -.02em; }
-  h2 { font-size: 27pt; line-height: 1.08; margin-bottom: 10px; }
-  h3 { font-size: 14pt; line-height: 1.2; margin: 0 0 8px; }
-  h4 { font-size: 10.5pt; line-height: 1.3; margin-bottom: 5px; }
-  p { margin: 0 0 10px; }
-  .lede { font-size: 12.2pt; line-height: 1.55; color: #d8d1c9; max-width: 92%; margin-bottom: 16px; }
-  .accent { color: var(--accent-soft); }
+  .eyebrow { color: var(--accent-dark); text-transform: uppercase; letter-spacing: .16em; font-size: 7pt; margin-bottom: 5px; }
+  h1 { font-size: 27pt; line-height: 1; margin: 0; letter-spacing: -.04em; font-weight: 700; }
+  h1 span { color: var(--accent); }
+  .subtitle { color: var(--muted); font-size: 8.2pt; margin-top: 5px; max-width: 230mm; }
+  .top-meta { text-align: right; color: var(--muted); font-size: 6.7pt; line-height: 1.5; }
+  .top-meta .big { color: var(--accent-dark); font-size: 9pt; font-weight: 700; }
+  .grid { display: grid; grid-template-columns: .96fr 1.38fr .96fr; gap: 6mm; }
+  .col { min-width: 0; }
+  h2 { font-size: 11pt; line-height: 1.2; margin: 0 0 5px; letter-spacing: -.01em; }
+  h2 .n { color: var(--accent); margin-right: 5px; }
+  h3 { font-size: 8.2pt; line-height: 1.25; margin: 8px 0 4px; }
+  p { margin: 0 0 6px; }
   .muted { color: var(--muted); }
-  .small { font-size: 8.7pt; line-height: 1.5; }
-  .tiny { font-size: 7.6pt; line-height: 1.4; }
-  .eyebrow {
-    color: var(--accent-soft);
-    text-transform: uppercase;
-    letter-spacing: .2em;
-    font-size: 8pt;
-    font-weight: 600;
-    margin-bottom: 12px;
-  }
-  .rule { height: 1px; background: var(--line); margin: 14px 0; }
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-  .card {
-    background: linear-gradient(180deg, rgba(255,255,255,.025), rgba(255,255,255,.01));
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 13px 14px;
-    break-inside: avoid;
-  }
-  .card.accent-border { border-color: rgba(201,123,63,.55); background: rgba(201,123,63,.055); }
-  .card h3, .card h4 { color: var(--text); }
-  .card p:last-child { margin-bottom: 0; }
-  .callout {
-    border-left: 3px solid var(--accent);
-    background: rgba(201,123,63,.07);
-    border-radius: 0 10px 10px 0;
-    padding: 12px 14px;
-    margin: 12px 0;
-    break-inside: avoid;
-  }
-  .callout.warning { border-left-color: var(--danger); background: rgba(214,132,113,.06); }
-  .callout.success { border-left-color: var(--success); background: rgba(134,184,154,.06); }
-  .callout .label { text-transform: uppercase; letter-spacing: .14em; font-size: 7.6pt; color: var(--accent-soft); margin-bottom: 4px; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
-  .chip {
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    padding: 3px 9px;
-    font-size: 7.5pt;
-    color: var(--muted);
-    letter-spacing: .04em;
-  }
-  .chip.hot { border-color: rgba(201,123,63,.6); color: var(--accent-soft); }
-  ul, ol { margin: 6px 0 10px; padding-left: 18px; }
-  li { margin-bottom: 5px; }
+  .small { font-size: 6.9pt; line-height: 1.36; }
+  .tiny { font-size: 6.1pt; line-height: 1.32; }
+  .section { margin-bottom: 8px; }
+  .rule { height: 1px; background: var(--line); margin: 7px 0; }
+  .callout { border-left: 3px solid var(--accent); background: #fbf6ef; padding: 7px 9px; margin: 6px 0; }
+  .callout.warning { border-left-color: #a44b38; background: #fdf5f1; }
+  .callout.success { border-left-color: #4f7b5c; background: #f3f8f4; }
+  .callout .label { color: var(--accent-dark); text-transform: uppercase; letter-spacing: .12em; font-size: 6.1pt; margin-bottom: 3px; font-weight: 700; }
+  .card { border: 1px solid var(--line); border-radius: 7px; padding: 7px 8px; background: #fff; }
+  .card.soft { background: var(--soft); }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  ul, ol { margin: 3px 0 5px; padding-left: 14px; }
+  li { margin-bottom: 3px; }
   li::marker { color: var(--accent); }
-  .steps { list-style: none; padding: 0; margin: 10px 0 0; counter-reset: step; }
-  .steps li { counter-increment: step; position: relative; padding: 0 0 10px 34px; margin: 0; }
-  .steps li::before {
-    content: counter(step, decimal-leading-zero);
-    position: absolute;
-    left: 0;
-    top: 1px;
-    color: var(--accent-soft);
-    font-size: 8pt;
-    letter-spacing: .06em;
-    font-variant-numeric: tabular-nums;
-  }
-  .steps li::after { content: ""; position: absolute; left: 10px; top: 20px; bottom: 2px; width: 1px; background: var(--line); }
-  .steps li:last-child::after { display: none; }
-  .steps strong { display: block; margin-bottom: 2px; }
-  table { width: 100%; border-collapse: collapse; margin: 10px 0 12px; font-size: 8.8pt; }
-  th {
-    text-align: left;
-    color: var(--accent-soft);
-    text-transform: uppercase;
-    letter-spacing: .1em;
-    font-size: 7.2pt;
-    font-weight: 600;
-    padding: 7px 8px;
-    border-bottom: 1px solid var(--line);
-  }
-  td { padding: 7px 8px; border-bottom: 1px solid #262320; vertical-align: top; color: #d4cdc5; }
+  table { width: 100%; border-collapse: collapse; margin: 4px 0 6px; font-size: 6.5pt; line-height: 1.28; }
+  th { text-align: left; color: var(--accent-dark); text-transform: uppercase; letter-spacing: .08em; font-size: 5.8pt; padding: 4px 5px; border-bottom: 1px solid var(--ink); }
+  td { padding: 4px 5px; border-bottom: 1px solid #e7e1d9; vertical-align: top; }
   tr:last-child td { border-bottom: none; }
-  .code-title { color: var(--faint); font-size: 7.4pt; text-transform: uppercase; letter-spacing: .12em; margin: 0 0 5px; }
   pre {
-    margin: 0 0 12px;
-    padding: 12px 13px;
+    margin: 0 0 5px;
+    padding: 6px 7px;
     background: var(--code);
-    border: 1px solid #2b2825;
-    border-radius: 10px;
-    overflow: hidden;
+    border: 1px solid #e2dcd3;
+    border-radius: 5px;
     white-space: pre-wrap;
     word-break: break-word;
-    font-family: "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
-    font-size: 7.7pt;
-    line-height: 1.5;
-    color: #d8d2cb;
+    font-family: "Liberation Mono", "Courier New", monospace;
+    font-size: 6.1pt;
+    line-height: 1.28;
+    color: #2a251f;
   }
-  code { font-family: "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace; }
-  .kw { color: #d79a6a; }
-  .ty { color: #a8c8d8; }
-  .st { color: #b7cfa0; }
-  .cm { color: #6f6a64; }
-  .diagram { display: block; width: 100%; height: auto; margin: 8px 0 12px; }
-  .diagram text { font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif; }
-  .svg-label { fill: #eee8e0; font-size: 16px; font-weight: 600; }
-  .svg-small { fill: #b5aea5; font-size: 14px; }
-  .svg-tiny { fill: #8d867f; font-size: 12px; }
-  .svg-accent { fill: #e0a16d; }
-  .svg-box { fill: #171718; stroke: #45403a; stroke-width: 1; }
-  .svg-box-hot { fill: #211a14; stroke: #c97b3f; stroke-width: 1.2; }
-  .svg-topic { fill: #211a14; stroke: #c97b3f; stroke-width: 1; stroke-dasharray: 4 3; }
-  .svg-arrow { stroke: #c97b3f; stroke-width: 1.5; fill: none; }
-  .svg-arrow-muted { stroke: #746d65; stroke-width: 1.2; fill: none; }
-  .svg-line { stroke: #3b3631; stroke-width: 1; }
-  .toc { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; margin-top: 16px; }
-  .toc-item { border-top: 1px solid var(--line); padding-top: 9px; }
-  .toc-item .n { color: var(--accent); font-size: 8pt; letter-spacing: .12em; }
-  .toc-item .t { font-size: 11pt; margin: 2px 0; }
-  .toc-item .d { color: var(--muted); font-size: 8.5pt; }
-  .cover {
+  code { font-family: "Liberation Mono", "Courier New", monospace; }
+  .kw { color: #8f4f20; font-weight: 700; }
+  .diagram { display: block; width: 100%; height: auto; margin: 3px 0 5px; }
+  .diagram text { font-family: "Liberation Mono", "Courier New", monospace; }
+  .svg-label { fill: #1d1b19; font-size: 13px; font-weight: 700; }
+  .svg-small { fill: #5d564f; font-size: 11px; }
+  .svg-tiny { fill: #7a7169; font-size: 10px; }
+  .svg-box { fill: #fff; stroke: #b9aea0; stroke-width: 1; }
+  .svg-box-hot { fill: #fdf7ef; stroke: #b66a32; stroke-width: 1.2; }
+  .svg-topic { fill: #fdf9f3; stroke: #b66a32; stroke-width: 1; stroke-dasharray: 4 3; }
+  .svg-arrow { stroke: #b66a32; stroke-width: 1.5; fill: none; }
+  .svg-arrow-muted { stroke: #8d847b; stroke-width: 1.2; fill: none; }
+  .svg-line { stroke: #c9bfb2; stroke-width: 1; }
+  .flow { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin: 5px 0; }
+  .flow .node { border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; background: #fff; font-size: 6.3pt; }
+  .flow .node.hot { border-color: #b66a32; background: #fdf7ef; }
+  .flow .arrow { color: var(--accent); font-weight: 700; }
+  .footer {
+    position: absolute;
+    left: 12mm;
+    right: 12mm;
+    bottom: 6mm;
+    border-top: 1px solid var(--line);
+    padding-top: 5px;
     display: flex;
-    flex-direction: column;
     justify-content: space-between;
-    background:
-      radial-gradient(circle at 80% 20%, rgba(201,123,63,.17), transparent 28%),
-      radial-gradient(circle at 15% 75%, rgba(201,123,63,.06), transparent 30%),
-      var(--bg);
+    color: var(--faint);
+    font-size: 6.1pt;
+    text-transform: uppercase;
+    letter-spacing: .08em;
   }
-  .cover-top { display: flex; justify-content: space-between; align-items: center; font-size: 8pt; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
-  .cover-mark { width: 34px; height: 34px; border: 1px solid var(--accent); border-radius: 50%; display: grid; place-items: center; color: var(--accent-soft); font-size: 12pt; }
-  .cover h1 { font-size: 48pt; line-height: .98; letter-spacing: -.045em; margin: 16px 0 18px; }
-  .cover h1 .line2 { color: var(--accent-soft); }
-  .cover .subtitle { font-size: 15pt; line-height: 1.45; color: #d7d0c8; max-width: 82%; }
-  .cover .meta { display: flex; gap: 18px; color: var(--faint); font-size: 8pt; text-transform: uppercase; letter-spacing: .12em; margin-top: 20px; }
-  .cover-visual { margin: 12px 0 0; }
-  .cover-bottom { border-top: 1px solid var(--line); padding-top: 12px; display: flex; justify-content: space-between; align-items: end; }
-  .cover-bottom .title { font-size: 10pt; }
-  .cover-bottom .url { color: var(--faint); font-size: 8pt; }
-  .quote { font-size: 15pt; line-height: 1.45; letter-spacing: -.01em; color: #e8e1d9; margin: 12px 0; }
-  .quote::before { content: "“"; color: var(--accent); font-size: 32pt; line-height: 0; vertical-align: -10px; margin-right: 4px; }
-  .stat-row { display: flex; gap: 10px; margin: 12px 0; }
-  .stat { flex: 1; border-top: 1px solid var(--line); padding-top: 8px; }
-  .stat .value { font-size: 20pt; color: var(--accent-soft); line-height: 1; }
-  .stat .label { font-size: 7.5pt; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; margin-top: 4px; }
-  .two-col { columns: 2; column-gap: 18px; }
-  .two-col p, .two-col li { break-inside: avoid; }
+  .tag { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 2px 6px; margin: 2px 3px 0 0; font-size: 5.8pt; color: var(--muted); }
+  .tag.hot { border-color: #b66a32; color: var(--accent-dark); }
+  .code-title { color: var(--faint); font-size: 5.8pt; text-transform: uppercase; letter-spacing: .1em; margin: 0 0 3px; }
+  .diagram-title { color: var(--accent-dark); text-transform: uppercase; letter-spacing: .12em; font-size: 6.1pt; margin: 5px 0 2px; }
   .no-break { break-inside: avoid; }
-  .badge { display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 7pt; text-transform: uppercase; letter-spacing: .1em; border: 1px solid var(--line); color: var(--muted); }
-  .badge.good { color: var(--success); border-color: rgba(134,184,154,.4); }
-  .badge.warn { color: var(--danger); border-color: rgba(214,132,113,.4); }
-  .badge.hot { color: var(--accent-soft); border-color: rgba(201,123,63,.4); }
-  .flow-arrow { color: var(--accent); font-weight: 600; }
 </style>
 </head>
 <body>
-
-<!-- 01 COVER -->
-<section class="page cover">
-  <div>
-    <div class="cover-top">
-      <div style="display:flex;align-items:center;gap:10px"><span class="cover-mark">S</span><span>Distributed Systems · Field Notes</span></div>
-      <span>2026 Edition</span>
+<div class="sheet">
+  <header class="top">
+    <div>
+      <div class="eyebrow">Distributed systems · one-page field guide</div>
+      <h1>Saga <span>Orchestration</span></h1>
+      <div class="subtitle">A practical map for coordinating a business transaction across services without pretending the network is a database.</div>
     </div>
-    <div style="margin-top:54px">
-      <div class="eyebrow">A practical field guide</div>
-      <h1>Saga<br><span class="line2">Orchestration</span></h1>
-      <div class="subtitle">How to coordinate a business transaction across services without pretending the network is a database.</div>
-      <div class="chips">
-        <span class="chip hot">Kafka</span><span class="chip">Spring Boot</span><span class="chip">WebFlux</span><span class="chip">R2DBC</span><span class="chip">Reactor</span>
+    <div class="top-meta">
+      <div class="big">A3 · SINGLE PAGE</div>
+      <div>kafka-saga-orchestration</div>
+      <div>WebFlux · R2DBC · reactor-kafka</div>
+      <div>2026 edition</div>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="col">
+      <div class="section">
+        <h2><span class="n">01</span>The problem</h2>
+        <p class="small">An order is not one write. It is a promise made by inventory, payments and fulfilment—each with its own database, failure modes and clock.</p>
+        <p class="small muted">Inside one service, a transaction is atomic. Across services, there is no shared rollback: a network call cannot be undone, and a reserved item cannot be “rolled back” by a database.</p>
+        <div class="callout">
+          <div class="label">The pattern</div>
+          <p class="small">A <strong>saga</strong> splits a distributed transaction into local transactions. Each step publishes a fact or sends a command. On failure, the saga runs <strong>compensating actions</strong> for the work already completed.</p>
+        </div>
       </div>
-      <div class="meta"><span>12 minute read</span><span>Architecture · Flow · Code · Failure modes</span></div>
-    </div>
-  </div>
-  <div class="cover-visual">
-    <svg viewBox="0 0 760 210" class="diagram" role="img" aria-label="Orders, Kafka, products and payments flow">
-      <defs><marker id="coverArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#c97b3f"/></marker></defs>
-      <rect class="svg-box-hot" x="10" y="70" width="150" height="64" rx="12"/>
-      <text class="svg-label" x="85" y="96" text-anchor="middle">Orders</text>
-      <text class="svg-small" x="85" y="115" text-anchor="middle">orchestrator</text>
-      <rect class="svg-topic" x="235" y="60" width="290" height="84" rx="12"/>
-      <text class="svg-label" x="380" y="90" text-anchor="middle">Kafka · commands + events</text>
-      <text class="svg-small" x="380" y="111" text-anchor="middle">order-id keys · read_committed</text>
-      <rect class="svg-box" x="600" y="15" width="150" height="64" rx="12"/>
-      <text class="svg-label" x="675" y="41" text-anchor="middle">Products</text>
-      <text class="svg-small" x="675" y="60" text-anchor="middle">reserve / release</text>
-      <rect class="svg-box" x="600" y="131" width="150" height="64" rx="12"/>
-      <text class="svg-label" x="675" y="157" text-anchor="middle">Payments</text>
-      <text class="svg-small" x="675" y="176" text-anchor="middle">charge / fail</text>
-      <line class="svg-arrow" x1="160" y1="102" x2="225" y2="102" marker-end="url(#coverArrow)"/>
-      <line class="svg-arrow" x1="525" y1="92" x2="590" y2="55" marker-end="url(#coverArrow)"/>
-      <line class="svg-arrow" x1="525" y1="112" x2="590" y2="155" marker-end="url(#coverArrow)"/>
-      <path class="svg-arrow-muted" d="M600,170 C480,205 300,190 160,125" marker-end="url(#coverArrow)"/>
-      <text class="svg-small" x="380" y="202" text-anchor="middle">events tell the orchestrator what happened next</text>
-    </svg>
-  </div>
-  <div class="cover-bottom">
-    <div>
-      <div class="title">Saga Orchestration</div>
-      <div class="muted small">A field guide from the kafka-saga-orchestration project</div>
-    </div>
-    <div class="url">github.com/isinghayush007/kafka-saga-orchestration</div>
-  </div>
-</section>
 
-<!-- 02 WHY -->
-<section class="page">
-  <div class="page-head"><span class="kicker">01 · Orientation</span><span>Why a saga</span></div>
-  <div class="eyebrow">The problem</div>
-  <h2>One business action.<br>Several databases.</h2>
-  <p class="lede">An order is not one write. It is a promise made by inventory, payments and fulfilment—each with its own data, failure modes and clock.</p>
-  <div class="grid-2">
-    <div class="card">
-      <h3>The local transaction</h3>
-      <p class="small muted">Inside one service, a database transaction is a wonderful abstraction. The commit either happens or it does not. Constraints hold. Rollbacks are cheap.</p>
-      <div class="rule"></div>
-      <p class="small">Reserve stock, record payment, approve the order. On one database, this is a familiar transaction.</p>
-    </div>
-    <div class="card accent-border">
-      <h3>The distributed reality</h3>
-      <p class="small muted">Across services, the same action spans independent databases and an HTTP call. There is no shared transaction manager, and a network call cannot be rolled back.</p>
-      <div class="rule"></div>
-      <p class="small">If payment fails after stock was reserved, “rollback everything” is no longer a database operation. It is a business action: release the stock, reject the order.</p>
-    </div>
-  </div>
-  <div class="callout">
-    <div class="label">The pattern</div>
-    <p>A <strong>saga</strong> splits a distributed transaction into a sequence of local transactions. Each step publishes an event or sends a command. If a step fails, the saga runs <strong>compensating actions</strong> for the steps that already completed.</p>
-  </div>
-  <h3 style="margin-top:14px">What it buys you</h3>
-  <div class="grid-3">
-    <div class="card"><h4>Autonomy</h4><p class="small muted">Each service owns its data and can deploy, scale and fail independently.</p></div>
-    <div class="card"><h4>Availability</h4><p class="small muted">No global two-phase commit lock while every participant waits for the slowest one.</p></div>
-    <div class="card"><h4>Explicit recovery</h4><p class="small muted">Compensation is part of the domain model, not an exception handler nobody reads.</p></div>
-  </div>
-  <h3 style="margin-top:14px">What it costs</h3>
-  <p class="small muted">Sagas trade atomicity for eventual consistency. Intermediate states are visible. Retries can duplicate work. A compensation can itself fail. The engineering work moves from “configure a transaction” to “design for recovery.”</p>
-  <div class="callout warning">
-    <div class="label">The honest trade</div>
-    <p class="small">A saga does not make a distributed system reliable by itself. It gives you a vocabulary and a structure for being deliberate about failure. The reliability comes from idempotency, durable state, deliberate retry policies, dead-letter queues, and observability.</p>
-  </div>
-  <div class="rule"></div>
-  <p class="small muted"><strong>Inside this guide:</strong> architecture · happy-path sequence · compensation · code flow · idempotency and retries · design trade-offs · testing · production checklist.</p>
-  <div class="page-foot"><span>Saga Orchestration</span><span class="num">02</span></div>
-</section>
+      <div class="section">
+        <h2><span class="n">02</span>Why it helps</h2>
+        <div class="grid-2">
+          <div class="card soft"><h3>Autonomy</h3><p class="tiny muted">Services own their data and deploy independently.</p></div>
+          <div class="card soft"><h3>Availability</h3><p class="tiny muted">No global two-phase commit lock.</p></div>
+          <div class="card soft"><h3>Recovery</h3><p class="tiny muted">Compensation is part of the domain model.</p></div>
+          <div class="card soft"><h3>Visibility</h3><p class="tiny muted">The workflow has an explicit decision point.</p></div>
+        </div>
+        <p class="tiny muted" style="margin-top:5px"><strong>The trade:</strong> eventual consistency, visible intermediate states, duplicate delivery and compensation failures. A saga gives you a structure for recovery; idempotency and operations provide the safety.</p>
+      </div>
 
-<!-- 03 ARCHITECTURE -->
-<section class="page">
-  <div class="page-head"><span class="kicker">02 · Architecture</span><span>The shape of the system</span></div>
-  <div class="eyebrow">The shape of the system</div>
-  <h2>One orchestrator.<br>Three participants.</h2>
-  <p class="lede">The orders service owns the saga state machine. Products and payments own their data. Kafka carries commands and facts between them.</p>
-  <svg viewBox="0 0 760 430" class="diagram" role="img" aria-label="High level architecture diagram">
-    <defs><marker id="archArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#c97b3f"/></marker></defs>
-    <rect class="svg-box-hot" x="20" y="170" width="150" height="78" rx="12"/>
-    <text class="svg-label" x="95" y="200" text-anchor="middle">Orders</text>
-    <text class="svg-small" x="95" y="220" text-anchor="middle">WebFlux · R2DBC</text>
-    <text class="svg-tiny" x="95" y="236" text-anchor="middle">saga state + history</text>
-    <rect class="svg-box-hot" x="285" y="170" width="190" height="78" rx="12"/>
-    <text class="svg-label" x="380" y="200" text-anchor="middle">OrdersKafkaConsumer</text>
-    <text class="svg-small" x="380" y="220" text-anchor="middle">orchestration + dispatch</text>
-    <text class="svg-tiny" x="380" y="236" text-anchor="middle">receiveExactlyOnce</text>
-    <rect class="svg-box" x="590" y="25" width="150" height="68" rx="12"/>
-    <text class="svg-label" x="665" y="52" text-anchor="middle">Products</text>
-    <text class="svg-small" x="665" y="72" text-anchor="middle">reserve / release</text>
-    <rect class="svg-box" x="590" y="170" width="150" height="68" rx="12"/>
-    <text class="svg-label" x="665" y="197" text-anchor="middle">Payments</text>
-    <text class="svg-small" x="665" y="217" text-anchor="middle">charge · WebClient</text>
-    <rect class="svg-box" x="590" y="315" width="150" height="68" rx="12"/>
-    <text class="svg-label" x="665" y="342" text-anchor="middle">Card processor</text>
-    <text class="svg-small" x="665" y="362" text-anchor="middle">mock external API</text>
-    <rect class="svg-topic" x="225" y="30" width="330" height="88" rx="12"/>
-    <text class="svg-label" x="390" y="57" text-anchor="middle">Kafka topics</text>
-    <text class="svg-small" x="390" y="78" text-anchor="middle">orders-events · orders-commands</text>
-    <text class="svg-small" x="390" y="95" text-anchor="middle">products-* · payments-* · DLQs</text>
-    <rect class="svg-box" x="20" y="315" width="150" height="68" rx="12"/>
-    <text class="svg-label" x="95" y="342" text-anchor="middle">Orders DB</text>
-    <text class="svg-small" x="95" y="362" text-anchor="middle">orders + history</text>
-    <rect class="svg-box" x="285" y="315" width="190" height="68" rx="12"/>
-    <text class="svg-label" x="380" y="342" text-anchor="middle">Participant DBs</text>
-    <text class="svg-small" x="380" y="362" text-anchor="middle">stock + reservations · payments</text>
-    <line class="svg-arrow" x1="170" y1="209" x2="275" y2="209" marker-end="url(#archArrow)"/>
-    <line class="svg-arrow" x1="380" y1="170" x2="380" y2="126" marker-end="url(#archArrow)"/>
-    <line class="svg-arrow" x1="475" y1="76" x2="580" y2="55" marker-end="url(#archArrow)"/>
-    <line class="svg-arrow" x1="475" y1="95" x2="580" y2="195" marker-end="url(#archArrow)"/>
-    <line class="svg-arrow" x1="665" y1="238" x2="665" y2="305" marker-end="url(#archArrow)"/>
-    <line class="svg-arrow-muted" x1="95" y1="248" x2="95" y2="305" marker-end="url(#archArrow)"/>
-    <line class="svg-arrow-muted" x1="380" y1="248" x2="380" y2="305" marker-end="url(#archArrow)"/>
-    <text class="svg-tiny" x="220" y="201" text-anchor="middle">commands</text>
-    <text class="svg-tiny" x="408" y="150" text-anchor="middle">events</text>
-  </svg>
-  <div class="grid-2">
-    <div class="card">
-      <h3>Orchestration, not choreography</h3>
-      <p class="small muted">`OrdersKafkaConsumer` decides the next command from each event. Participants do not need to know the whole workflow; they execute commands and publish facts.</p>
-    </div>
-    <div class="card">
-      <h3>Separate databases</h3>
-      <p class="small muted">Orders, inventory and payments each own their schema. No service reads another service’s tables. The only shared contract is the message.</p>
-    </div>
-  </div>
-  <table>
-    <tr><th>Component</th><th>Owns</th><th>Publishes / consumes</th></tr>
-    <tr><td>Orders service</td><td>Order status and history</td><td>Consumes domain events + order commands; emits commands and order events</td></tr>
-    <tr><td>Products service</td><td>Inventory and reservations</td><td>Consumes product commands; emits reservation outcomes</td></tr>
-    <tr><td>Payments service</td><td>Payment records</td><td>Consumes payment commands; emits payment outcomes</td></tr>
-    <tr><td>Card processor</td><td>External authorization</td><td>HTTP only; called by payments</td></tr>
-  </table>
-  <div class="page-foot"><span>Saga Orchestration</span><span class="num">03</span></div>
-</section>
+      <div class="section">
+        <h2><span class="n">03</span>Orchestration vs choreography</h2>
+        <div class="flow">
+          <span class="node hot">Orders orchestrator</span><span class="arrow">→</span><span class="node">reserve</span><span class="arrow">→</span><span class="node">charge</span><span class="arrow">→</span><span class="node">approve</span>
+        </div>
+        <table>
+          <tr><th>Orchestration</th><th>Choreography</th></tr>
+          <tr><td>One component decides the next step</td><td>Each service reacts to events</td></tr>
+          <tr><td>Workflow is visible in one place</td><td>Workflow emerges from the chain</td></tr>
+          <tr><td>Best for multi-step, long-running flows</td><td>Best for short, simple flows</td></tr>
+        </table>
+        <p class="tiny muted">This repository uses orchestration: `OrdersKafkaConsumer` decides what happens next; products and payments execute commands and publish facts.</p>
+      </div>
 
-<!-- 04 HAPPY PATH -->
-<section class="page">
-  <div class="page-head"><span class="kicker">03 · Sequence</span><span>The happy path</span></div>
-  <div class="eyebrow">The happy path</div>
-  <h2>Follow one order.</h2>
-  <p class="lede">Every arrow is a message, not a method call. Every box can fail independently. The orchestrator’s job is to keep the story moving—or to unwind it.</p>
-  <svg viewBox="0 0 780 500" class="diagram" role="img" aria-label="Happy path sequence diagram">
-    <defs><marker id="seqArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#c97b3f"/></marker></defs>
-    <g>
-      <rect class="svg-box-hot" x="20" y="10" width="110" height="32" rx="8"/><text class="svg-label" x="75" y="31" text-anchor="middle">Client</text>
-      <rect class="svg-box-hot" x="170" y="10" width="110" height="32" rx="8"/><text class="svg-label" x="225" y="31" text-anchor="middle">Orders</text>
-      <rect class="svg-box-hot" x="320" y="10" width="110" height="32" rx="8"/><text class="svg-label" x="375" y="31" text-anchor="middle">Kafka</text>
-      <rect class="svg-box" x="470" y="10" width="110" height="32" rx="8"/><text class="svg-label" x="525" y="31" text-anchor="middle">Products</text>
-      <rect class="svg-box" x="620" y="10" width="120" height="32" rx="8"/><text class="svg-label" x="680" y="31" text-anchor="middle">Payments</text>
-      <line class="svg-line" x1="75" y1="42" x2="75" y2="470"/>
-      <line class="svg-line" x1="225" y1="42" x2="225" y2="470"/>
-      <line class="svg-line" x1="375" y1="42" x2="375" y2="470"/>
-      <line class="svg-line" x1="525" y1="42" x2="525" y2="470"/>
-      <line class="svg-line" x1="680" y1="42" x2="680" y2="470"/>
-      <line class="svg-arrow" x1="75" y1="70" x2="215" y2="70" marker-end="url(#seqArrow)"/><text class="svg-small" x="145" y="62" text-anchor="middle">POST /orders</text>
-      <line class="svg-arrow" x1="225" y1="102" x2="365" y2="102" marker-end="url(#seqArrow)"/><text class="svg-small" x="295" y="94" text-anchor="middle">OrderCreatedEvent</text>
-      <line class="svg-arrow" x1="375" y1="134" x2="515" y2="134" marker-end="url(#seqArrow)"/><text class="svg-small" x="445" y="126" text-anchor="middle">ReserveProductCommand</text>
-      <line class="svg-arrow" x1="525" y1="166" x2="385" y2="166" marker-end="url(#seqArrow)"/><text class="svg-small" x="455" y="158" text-anchor="middle">ProductReservedEvent</text>
-      <line class="svg-arrow" x1="375" y1="198" x2="670" y2="198" marker-end="url(#seqArrow)"/><text class="svg-small" x="525" y="190" text-anchor="middle">ProcessPaymentCommand</text>
-      <line class="svg-arrow-muted" x1="680" y1="230" x2="745" y2="230" marker-end="url(#seqArrow)"/><text class="svg-tiny" x="712" y="222" text-anchor="middle">charge</text>
-      <line class="svg-arrow" x1="680" y1="262" x2="385" y2="262" marker-end="url(#seqArrow)"/><text class="svg-small" x="532" y="254" text-anchor="middle">PaymentProcessedEvent</text>
-      <line class="svg-arrow" x1="375" y1="294" x2="235" y2="294" marker-end="url(#seqArrow)"/><text class="svg-small" x="305" y="286" text-anchor="middle">ApproveOrderCommand</text>
-      <line class="svg-arrow" x1="225" y1="326" x2="365" y2="326" marker-end="url(#seqArrow)"/><text class="svg-small" x="295" y="318" text-anchor="middle">OrderApprovedEvent</text>
-      <line class="svg-arrow" x1="375" y1="358" x2="235" y2="358" marker-end="url(#seqArrow)"/><text class="svg-small" x="305" y="350" text-anchor="middle">record APPROVED history</text>
-      <rect class="svg-box-hot" x="170" y="400" width="110" height="38" rx="8"/><text class="svg-label" x="225" y="424" text-anchor="middle">APPROVED</text>
-      <line class="svg-arrow" x1="225" y1="380" x2="225" y2="392" marker-end="url(#seqArrow)"/>
-      <text class="svg-tiny" x="375" y="464" text-anchor="middle">Each command and event is keyed by orderId, preserving per-order partition affinity.</text>
-    </g>
-  </svg>
-  <div class="grid-2">
-    <div>
-      <h3>1. Accept, then start</h3>
-      <p class="small muted">The HTTP request writes the order and emits `OrderCreatedEvent`. The client gets a response; the workflow continues asynchronously.</p>
-      <h3>2. Reserve before charging</h3>
-      <p class="small muted">Inventory is the first scarce resource. Products records the reservation and emits a fact containing the price needed for payment.</p>
-    </div>
-    <div>
-      <h3>3. Charge, then approve</h3>
-      <p class="small muted">Payments charges the card, persists the payment and emits `PaymentProcessedEvent`. The orchestrator turns that fact into an approval command.</p>
-      <h3>4. Leave an audit trail</h3>
-      <p class="small muted">`OrderHistoryService` records the CREATED, APPROVED and REJECTED milestones so a client can query the saga rather than guessing from logs.</p>
-    </div>
-  </div>
-  <div class="page-foot"><span>Saga Orchestration</span><span class="num">04</span></div>
-</section>
+      <div class="section">
+        <h2><span class="n">04</span>Failure semantics</h2>
+        <table>
+          <tr><th>Condition</th><th>Implemented behavior</th></tr>
+          <tr><td>Insufficient stock</td><td>`ProductReservationFailedEvent`; order rejected</td></tr>
+          <tr><td>Payment unavailable / 4xx / 5xx / 429</td><td>`PaymentFailedEvent`; stock released</td></tr>
+          <tr><td>Malformed / unsupported payload</td><td>DLQ envelope; batch commits</td></tr>
+          <tr><td>Orders / unexpected payment DB or Kafka error</td><td>Abort and retry</td></tr>
+          <tr><td>Duplicate delivery</td><td>Reservation, history and payment-row checks</td></tr>
+        </table>
+        <p class="tiny muted">All three consumers use a fixed one-second delay with no retry limit in this demo. Production should add bounded retries, backoff and alerts.</p>
+      </div>
 
-<!-- 05 COMPENSATION -->
-<section class="page">
-  <div class="page-head"><span class="kicker">04 · Failure paths</span><span>Compensation</span></div>
-  <div class="eyebrow">Failure paths</div>
-  <h2>Failure is a first-class flow.</h2>
-  <p class="lede">Compensation is not “rollback.” It is a new business action with its own events, its own failure modes and its own audit trail.</p>
-  <div class="grid-2">
-    <div class="card">
-      <h3>Stock cannot be reserved</h3>
-      <svg viewBox="0 0 360 250" class="diagram" role="img" aria-label="Stock failure sequence">
-        <defs><marker id="stockArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#c97b3f"/></marker></defs>
-        <rect class="svg-box-hot" x="10" y="10" width="90" height="28" rx="7"/><text class="svg-small" x="55" y="29" text-anchor="middle">Orders</text>
-        <rect class="svg-topic" x="135" y="10" width="90" height="28" rx="7"/><text class="svg-small" x="180" y="29" text-anchor="middle">Kafka</text>
-        <rect class="svg-box" x="260" y="10" width="90" height="28" rx="7"/><text class="svg-small" x="305" y="29" text-anchor="middle">Products</text>
-        <line class="svg-line" x1="55" y1="38" x2="55" y2="210"/><line class="svg-line" x1="180" y1="38" x2="180" y2="210"/><line class="svg-line" x1="305" y1="38" x2="305" y2="210"/>
-        <line class="svg-arrow" x1="65" y1="65" x2="295" y2="65" marker-end="url(#stockArrow)"/><text class="svg-tiny" x="180" y="57" text-anchor="middle">ReserveProductCommand</text>
-        <line class="svg-arrow" x1="305" y1="100" x2="185" y2="100" marker-end="url(#stockArrow)"/><text class="svg-tiny" x="245" y="92" text-anchor="middle">failed event</text>
-        <line class="svg-arrow" x1="180" y1="135" x2="65" y2="135" marker-end="url(#stockArrow)"/><text class="svg-tiny" x="122" y="127" text-anchor="middle">RejectOrderCommand</text>
-        <rect class="svg-box-hot" x="18" y="172" width="120" height="32" rx="7"/><text class="svg-small" x="78" y="193" text-anchor="middle">order REJECTED</text>
-        <text class="svg-tiny" x="195" y="190">no stock mutation</text>
-      </svg>
-      <p class="small muted">Products emits `ProductReservationFailedEvent`. The orchestrator rejects the order; there is no payment and no compensation to run.</p>
-    </div>
-    <div class="card">
-      <h3>Payment fails after reservation</h3>
-      <svg viewBox="0 0 360 250" class="diagram" role="img" aria-label="Payment failure sequence">
-        <defs><marker id="payArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#c97b3f"/></marker></defs>
-        <rect class="svg-box-hot" x="10" y="10" width="80" height="28" rx="7"/><text class="svg-small" x="50" y="29" text-anchor="middle">Orders</text>
-        <rect class="svg-topic" x="115" y="10" width="80" height="28" rx="7"/><text class="svg-small" x="155" y="29" text-anchor="middle">Kafka</text>
-        <rect class="svg-box" x="220" y="10" width="60" height="28" rx="7"/><text class="svg-small" x="250" y="29" text-anchor="middle">Prod.</text>
-        <rect class="svg-box" x="295" y="10" width="55" height="28" rx="7"/><text class="svg-small" x="322" y="29" text-anchor="middle">Pay.</text>
-        <line class="svg-line" x1="50" y1="38" x2="50" y2="210"/><line class="svg-line" x1="155" y1="38" x2="155" y2="210"/><line class="svg-line" x1="250" y1="38" x2="250" y2="210"/><line class="svg-line" x1="322" y1="38" x2="322" y2="210"/>
-        <line class="svg-arrow" x1="322" y1="65" x2="165" y2="65" marker-end="url(#payArrow)"/><text class="svg-tiny" x="245" y="57" text-anchor="middle">PaymentFailedEvent</text>
-        <line class="svg-arrow" x1="155" y1="100" x2="240" y2="100" marker-end="url(#payArrow)"/><text class="svg-tiny" x="200" y="92" text-anchor="middle">cancel reservation</text>
-        <line class="svg-arrow" x1="250" y1="135" x2="165" y2="135" marker-end="url(#payArrow)"/><text class="svg-tiny" x="205" y="127" text-anchor="middle">cancelled event</text>
-        <line class="svg-arrow" x1="155" y1="170" x2="60" y2="170" marker-end="url(#payArrow)"/><text class="svg-tiny" x="105" y="162" text-anchor="middle">RejectOrderCommand</text>
-        <rect class="svg-box-hot" x="18" y="195" width="120" height="32" rx="7"/><text class="svg-small" x="78" y="216" text-anchor="middle">order REJECTED</text>
-        <text class="svg-tiny" x="215" y="213">stock restored</text>
-      </svg>
-      <p class="small muted">The orchestrator compensates the earlier reservation first, then rejects the order. The compensation has its own event.</p>
-    </div>
-  </div>
-  <h3 style="margin-top:8px">The logical dispatch map</h3>
-  <table>
-    <tr><th>Order status</th><th>Incoming fact</th><th>Next action</th><th>Result</th></tr>
-    <tr><td>CREATED</td><td>ProductReserved</td><td>Send ProcessPaymentCommand</td><td>Payment in flight</td></tr>
-    <tr><td>CREATED</td><td>PaymentProcessed</td><td>Send ApproveOrderCommand</td><td>APPROVED</td></tr>
-    <tr><td>CREATED</td><td>PaymentFailed</td><td>Send CancelProductReservationCommand</td><td>Compensating</td></tr>
-    <tr><td>CREATED</td><td>ProductReservationCancelled</td><td>Send RejectOrderCommand</td><td>REJECTED</td></tr>
-    <tr><td>CREATED</td><td>ProductReservationFailed</td><td>Send RejectOrderCommand</td><td>REJECTED</td></tr>
-  </table>
-  <div class="callout warning"><div class="label">Important</div><p class="small">Compensation is not always possible. A shipped parcel cannot be un-shipped; a sent email cannot be unsent. Also, this is a <em>logical dispatch map</em>, not a guarded state machine: dispatch is by payload type, and status assignment does not check the current value. “Payment in flight” and “Compensating” are logical phases; the persisted status remains CREATED until approval or rejection.</p></div>
-  <div class="page-foot"><span>Saga Orchestration</span><span class="num">05</span></div>
-</section>
+      <div class="callout warning">
+        <div class="label">The external-charge boundary</div>
+        <p class="tiny">A charge can succeed before its payment row is saved. A retry after that crash can charge again. Use a processor-supported idempotency key or reconcile charge attempts; an outbox alone does not make an external HTTP call atomic.</p>
+      </div>
+    </section>
 
-<!-- 06 CODE FLOW -->
-<section class="page">
-  <div class="page-head"><span class="kicker">05 · Code flow</span><span>The front door</span></div>
-  <div class="eyebrow">The code, end to end</div>
-  <h2>The front door is still<br>just a method call.</h2>
-  <p class="lede">The HTTP layer is reactive, but the shape is familiar: validate the request, persist the order, publish the fact, return the response.</p>
-  <div class="code-title">orders-service · OrderServiceImpl.placeOrder()</div>
-  <pre><code><span class="kw">public</span> Mono&lt;Order&gt; placeOrder(Order order) {
-    OrderEntity entity = <span class="kw">new</span> OrderEntity();
-    entity.setId(UUID.randomUUID());
-    entity.setCustomerId(order.getCustomerId());
-    entity.setProductId(order.getProductId());
-    entity.setProductQuantity(order.getProductQuantity());
-    entity.setStatus(OrderStatus.CREATED);
+    <section class="col">
+      <div class="section">
+        <h2><span class="n">05</span>Architecture</h2>
+        <svg viewBox="0 0 760 430" class="diagram" style="height:76mm" preserveAspectRatio="xMidYMid meet" role="img" aria-label="High level architecture diagram">
+          <defs><marker id="archArrow1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#b66a32"/></marker></defs>
+          <rect class="svg-box-hot" x="20" y="170" width="150" height="78" rx="12"/>
+          <text class="svg-label" x="95" y="200" text-anchor="middle">Orders</text>
+          <text class="svg-small" x="95" y="220" text-anchor="middle">WebFlux · R2DBC</text>
+          <text class="svg-tiny" x="95" y="236" text-anchor="middle">saga state + history</text>
+          <rect class="svg-box-hot" x="285" y="170" width="190" height="78" rx="12"/>
+          <text class="svg-label" x="380" y="200" text-anchor="middle">OrdersKafkaConsumer</text>
+          <text class="svg-small" x="380" y="220" text-anchor="middle">orchestration + dispatch</text>
+          <text class="svg-tiny" x="380" y="236" text-anchor="middle">receiveExactlyOnce</text>
+          <rect class="svg-box" x="590" y="25" width="150" height="68" rx="12"/>
+          <text class="svg-label" x="665" y="52" text-anchor="middle">Products</text>
+          <text class="svg-small" x="665" y="72" text-anchor="middle">reserve / release</text>
+          <rect class="svg-box" x="590" y="170" width="150" height="68" rx="12"/>
+          <text class="svg-label" x="665" y="197" text-anchor="middle">Payments</text>
+          <text class="svg-small" x="665" y="217" text-anchor="middle">charge · WebClient</text>
+          <rect class="svg-box" x="590" y="315" width="150" height="68" rx="12"/>
+          <text class="svg-label" x="665" y="342" text-anchor="middle">Card processor</text>
+          <text class="svg-small" x="665" y="362" text-anchor="middle">mock external API</text>
+          <rect class="svg-topic" x="225" y="30" width="330" height="88" rx="12"/>
+          <text class="svg-label" x="390" y="57" text-anchor="middle">Kafka topics</text>
+          <text class="svg-small" x="390" y="78" text-anchor="middle">orders-events · orders-commands</text>
+          <text class="svg-small" x="390" y="95" text-anchor="middle">products-* · payments-* · DLQs</text>
+          <rect class="svg-box" x="20" y="315" width="150" height="68" rx="12"/>
+          <text class="svg-label" x="95" y="342" text-anchor="middle">Orders DB</text>
+          <text class="svg-small" x="95" y="362" text-anchor="middle">orders + history</text>
+          <rect class="svg-box" x="285" y="315" width="190" height="68" rx="12"/>
+          <text class="svg-label" x="380" y="342" text-anchor="middle">Participant DBs</text>
+          <text class="svg-small" x="380" y="362" text-anchor="middle">stock + reservations · payments</text>
+          <line class="svg-arrow" x1="170" y1="209" x2="275" y2="209" marker-end="url(#archArrow1)"/>
+          <line class="svg-arrow" x1="380" y1="170" x2="380" y2="126" marker-end="url(#archArrow1)"/>
+          <line class="svg-arrow" x1="475" y1="76" x2="580" y2="55" marker-end="url(#archArrow1)"/>
+          <line class="svg-arrow" x1="475" y1="95" x2="580" y2="195" marker-end="url(#archArrow1)"/>
+          <line class="svg-arrow" x1="665" y1="238" x2="665" y2="305" marker-end="url(#archArrow1)"/>
+          <line class="svg-arrow-muted" x1="95" y1="248" x2="95" y2="305" marker-end="url(#archArrow1)"/>
+          <line class="svg-arrow-muted" x1="380" y1="248" x2="380" y2="305" marker-end="url(#archArrow1)"/>
+          <text class="svg-tiny" x="220" y="201" text-anchor="middle">commands</text>
+          <text class="svg-tiny" x="408" y="150" text-anchor="middle">events</text>
+        </svg>
+        <p class="tiny muted">Orders owns the saga state machine; products and payments own their data. Kafka carries commands and facts. No service reads another service’s tables.</p>
+      </div>
 
-    <span class="kw">return</span> Mono.create(sink -&gt; orderRepository.save(entity)
-            .flatMap(saved -&gt; publishOrderCreated(saved)
-                    .thenReturn(toOrder(saved)))
-            .subscribe(sink::success, sink::error));
+      <div class="section">
+        <h2><span class="n">06</span>Happy path</h2>
+        <svg viewBox="0 0 780 500" class="diagram" style="height:85mm" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Happy path sequence diagram">
+          <defs><marker id="seqArrow1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#b66a32"/></marker></defs>
+          <rect class="svg-box-hot" x="20" y="10" width="110" height="32" rx="8"/><text class="svg-label" x="75" y="31" text-anchor="middle">Client</text>
+          <rect class="svg-box-hot" x="170" y="10" width="110" height="32" rx="8"/><text class="svg-label" x="225" y="31" text-anchor="middle">Orders</text>
+          <rect class="svg-box-hot" x="320" y="10" width="110" height="32" rx="8"/><text class="svg-label" x="375" y="31" text-anchor="middle">Kafka</text>
+          <rect class="svg-box" x="470" y="10" width="110" height="32" rx="8"/><text class="svg-label" x="525" y="31" text-anchor="middle">Products</text>
+          <rect class="svg-box" x="620" y="10" width="120" height="32" rx="8"/><text class="svg-label" x="680" y="31" text-anchor="middle">Payments</text>
+          <line class="svg-line" x1="75" y1="42" x2="75" y2="470"/><line class="svg-line" x1="225" y1="42" x2="225" y2="470"/><line class="svg-line" x1="375" y1="42" x2="375" y2="470"/><line class="svg-line" x1="525" y1="42" x2="525" y2="470"/><line class="svg-line" x1="680" y1="42" x2="680" y2="470"/>
+          <line class="svg-arrow" x1="75" y1="70" x2="215" y2="70" marker-end="url(#seqArrow1)"/><text class="svg-small" x="145" y="62" text-anchor="middle">POST /orders</text>
+          <line class="svg-arrow" x1="225" y1="102" x2="365" y2="102" marker-end="url(#seqArrow1)"/><text class="svg-small" x="295" y="94" text-anchor="middle">OrderCreatedEvent</text>
+          <line class="svg-arrow" x1="375" y1="134" x2="515" y2="134" marker-end="url(#seqArrow1)"/><text class="svg-small" x="445" y="126" text-anchor="middle">ReserveProductCommand</text>
+          <line class="svg-arrow" x1="525" y1="166" x2="385" y2="166" marker-end="url(#seqArrow1)"/><text class="svg-small" x="455" y="158" text-anchor="middle">ProductReservedEvent</text>
+          <line class="svg-arrow" x1="375" y1="198" x2="670" y2="198" marker-end="url(#seqArrow1)"/><text class="svg-small" x="525" y="190" text-anchor="middle">ProcessPaymentCommand</text>
+          <line class="svg-arrow-muted" x1="680" y1="230" x2="745" y2="230" marker-end="url(#seqArrow1)"/><text class="svg-tiny" x="712" y="222" text-anchor="middle">charge</text>
+          <line class="svg-arrow" x1="680" y1="262" x2="385" y2="262" marker-end="url(#seqArrow1)"/><text class="svg-small" x="532" y="254" text-anchor="middle">PaymentProcessedEvent</text>
+          <line class="svg-arrow" x1="375" y1="294" x2="235" y2="294" marker-end="url(#seqArrow1)"/><text class="svg-small" x="305" y="286" text-anchor="middle">ApproveOrderCommand</text>
+          <line class="svg-arrow" x1="225" y1="326" x2="365" y2="326" marker-end="url(#seqArrow1)"/><text class="svg-small" x="295" y="318" text-anchor="middle">OrderApprovedEvent</text>
+          <line class="svg-arrow" x1="375" y1="358" x2="235" y2="358" marker-end="url(#seqArrow1)"/><text class="svg-small" x="305" y="350" text-anchor="middle">record APPROVED history</text>
+          <rect class="svg-box-hot" x="170" y="400" width="110" height="38" rx="8"/><text class="svg-label" x="225" y="424" text-anchor="middle">APPROVED</text>
+          <line class="svg-arrow" x1="225" y1="380" x2="225" y2="392" marker-end="url(#seqArrow1)"/>
+          <text class="svg-tiny" x="375" y="464" text-anchor="middle">Every command and event is keyed by orderId.</text>
+        </svg>
+        <p class="tiny muted">The client gets a response; the workflow continues asynchronously. Products reserves stock, payments charges and persists, and orders records the final state.</p>
+      </div>
+
+      <div class="section">
+        <h2><span class="n">07</span>Compensation</h2>
+        <div class="grid-2">
+          <div>
+            <div class="diagram-title">Stock failure</div>
+            <svg viewBox="0 0 360 250" class="diagram" style="height:44mm" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Stock failure sequence">
+              <defs><marker id="stockArrow1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#b66a32"/></marker></defs>
+              <rect class="svg-box-hot" x="10" y="10" width="90" height="28" rx="7"/><text class="svg-small" x="55" y="29" text-anchor="middle">Orders</text>
+              <rect class="svg-topic" x="135" y="10" width="90" height="28" rx="7"/><text class="svg-small" x="180" y="29" text-anchor="middle">Kafka</text>
+              <rect class="svg-box" x="260" y="10" width="90" height="28" rx="7"/><text class="svg-small" x="305" y="29" text-anchor="middle">Products</text>
+              <line class="svg-line" x1="55" y1="38" x2="55" y2="210"/><line class="svg-line" x1="180" y1="38" x2="180" y2="210"/><line class="svg-line" x1="305" y1="38" x2="305" y2="210"/>
+              <line class="svg-arrow" x1="65" y1="65" x2="295" y2="65" marker-end="url(#stockArrow1)"/><text class="svg-tiny" x="180" y="57" text-anchor="middle">ReserveProductCommand</text>
+              <line class="svg-arrow" x1="305" y1="100" x2="185" y2="100" marker-end="url(#stockArrow1)"/><text class="svg-tiny" x="245" y="92" text-anchor="middle">failed event</text>
+              <line class="svg-arrow" x1="180" y1="135" x2="65" y2="135" marker-end="url(#stockArrow1)"/><text class="svg-tiny" x="122" y="127" text-anchor="middle">RejectOrderCommand</text>
+              <rect class="svg-box-hot" x="18" y="172" width="120" height="32" rx="7"/><text class="svg-small" x="78" y="193" text-anchor="middle">order REJECTED</text>
+              <text class="svg-tiny" x="195" y="190">no stock mutation</text>
+            </svg>
+          </div>
+          <div>
+            <div class="diagram-title">Payment failure</div>
+            <svg viewBox="0 0 360 250" class="diagram" style="height:44mm" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Payment failure sequence">
+              <defs><marker id="payArrow1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#b66a32"/></marker></defs>
+              <rect class="svg-box-hot" x="10" y="10" width="80" height="28" rx="7"/><text class="svg-small" x="50" y="29" text-anchor="middle">Orders</text>
+              <rect class="svg-topic" x="115" y="10" width="80" height="28" rx="7"/><text class="svg-small" x="155" y="29" text-anchor="middle">Kafka</text>
+              <rect class="svg-box" x="220" y="10" width="60" height="28" rx="7"/><text class="svg-small" x="250" y="29" text-anchor="middle">Prod.</text>
+              <rect class="svg-box" x="295" y="10" width="55" height="28" rx="7"/><text class="svg-small" x="322" y="29" text-anchor="middle">Pay.</text>
+              <line class="svg-line" x1="50" y1="38" x2="50" y2="210"/><line class="svg-line" x1="155" y1="38" x2="155" y2="210"/><line class="svg-line" x1="250" y1="38" x2="250" y2="210"/><line class="svg-line" x1="322" y1="38" x2="322" y2="210"/>
+              <line class="svg-arrow" x1="322" y1="65" x2="165" y2="65" marker-end="url(#payArrow1)"/><text class="svg-tiny" x="245" y="57" text-anchor="middle">PaymentFailedEvent</text>
+              <line class="svg-arrow" x1="155" y1="100" x2="240" y2="100" marker-end="url(#payArrow1)"/><text class="svg-tiny" x="200" y="92" text-anchor="middle">cancel reservation</text>
+              <line class="svg-arrow" x1="250" y1="135" x2="165" y2="135" marker-end="url(#payArrow1)"/><text class="svg-tiny" x="205" y="127" text-anchor="middle">cancelled event</text>
+              <line class="svg-arrow" x1="155" y1="170" x2="60" y2="170" marker-end="url(#payArrow1)"/><text class="svg-tiny" x="105" y="162" text-anchor="middle">RejectOrderCommand</text>
+              <rect class="svg-box-hot" x="18" y="195" width="120" height="32" rx="7"/><text class="svg-small" x="78" y="216" text-anchor="middle">order REJECTED</text>
+              <text class="svg-tiny" x="215" y="213">stock restored</text>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="col">
+      <div class="section">
+        <h2><span class="n">08</span>Code flow</h2>
+        <div class="code-title">1 · orders · OrderServiceImpl</div>
+        <pre><code><span class="kw">return</span> Mono.create(sink -&gt; orderRepository.save(entity)
+    .flatMap(saved -&gt; publishOrderCreated(saved)
+        .thenReturn(toOrder(saved)))
+    .subscribe(sink::success, sink::error));</code></pre>
+        <div class="code-title">2 · orders · OrdersKafkaConsumer</div>
+        <pre><code><span class="kw">if</span> (payload <span class="kw">instanceof</span> ProductReservedEvent event) {
+    ProcessPaymentCommand cmd = <span class="kw">new</span> ProcessPaymentCommand(
+        event.getOrderId(), event.getProductId(),
+        event.getProductPrice(), event.getProductQuantity());
+    <span class="kw">return</span> send(paymentsCommandsTopicName,
+        event.getOrderId(), cmd);
 }</code></pre>
-  <div class="grid-2">
-    <div class="card">
-      <h3>Why the independent subscription?</h3>
-      <p class="small muted">If the HTTP client disconnects after the insert, a normal reactive chain can be cancelled before the publish callback runs. The inner subscription lets the save-and-publish flow finish even when the caller goes away.</p>
-    </div>
-    <div class="card">
-      <h3>What it does not solve</h3>
-      <p class="small muted">The database write and Kafka send are still not atomic. A publish failure is surfaced to the caller; a crash between the two writes needs an outbox or equivalent recovery.</p>
-    </div>
-  </div>
-  <h3 style="margin-top:14px">The orchestrator dispatches by type</h3>
-  <div class="code-title">orders-service · OrdersKafkaConsumer.dispatch()</div>
-  <pre><code><span class="kw">if</span> (payload <span class="kw">instanceof</span> ProductReservedEvent event) {
-    ProcessPaymentCommand command = <span class="kw">new</span> ProcessPaymentCommand(
-            event.getOrderId(), event.getProductId(),
-            event.getProductPrice(), event.getProductQuantity());
-    <span class="kw">return</span> send(paymentsCommandsTopicName, event.getOrderId(), command);
-}
-<span class="kw">if</span> (payload <span class="kw">instanceof</span> PaymentFailedEvent event) {
-    CancelProductReservationCommand command = <span class="kw">new</span> CancelProductReservationCommand(
-            event.getproductId(), event.getOrderId(), event.getProductQuantity());
-    <span class="kw">return</span> send(productsCommandsTopicName, event.getOrderId(), command);
-}</code></pre>
-  <p class="small muted">The full dispatcher maps seven event types and two command types. It is the saga’s state machine, expressed as ordinary code that can be read, tested and reviewed.</p>
-  <div class="page-foot"><span>Saga Orchestration</span><span class="num">06</span></div>
-</section>
-
-<!-- 07 IDEMPOTENCY -->
-<section class="page">
-  <div class="page-head"><span class="kicker">06 · Reliability</span><span>Idempotency and retries</span></div>
-  <div class="eyebrow">Reliability</div>
-  <h2>At-least-once is a<br>design constraint.</h2>
-  <p class="lede">Kafka can retry a batch. A service can restart after a write but before its offset commits. The same command can arrive twice. Idempotency is how you make that boring.</p>
-  <div>
-    <div style="margin-bottom:10px">
-      <h3>Inventory: reserve once per order</h3>
-      <div class="code-title">products-service · ProductServiceImpl</div>
-      <pre><code><span class="kw">return</span> reservationRepository.findById(orderId)
-    .flatMap(existing -&gt;
-            validateExistingReservation(
-                    existing, desiredProduct))
-    .switchIfEmpty(Mono.defer(
-            () -&gt; reserveNew(
-                    desiredProduct, orderId)));</code></pre>
-      <p class="small muted">A `product_reservations` row is written in the same R2DBC transaction as the stock change. A replay finds the row and does not decrement stock again. Cancellation flips the row to `CANCELLED` and restores stock once.</p>
-    </div>
-    <div>
-      <h3>Payment: one row per order</h3>
-      <div class="code-title">payments-service · PaymentServiceImpl</div>
-      <pre><code><span class="kw">return</span> paymentRepository
-    .findByOrderId(payment.getOrderId())
+        <div class="code-title">3 · products · ProductServiceImpl</div>
+        <pre><code><span class="kw">return</span> reservationRepository.findById(orderId)
+    .flatMap(existing -&gt; validateExistingReservation(
+        existing, desiredProduct))
+    .switchIfEmpty(Mono.defer(() -&gt;
+        reserveNew(desiredProduct, orderId)));</code></pre>
+        <div class="code-title">4 · payments · PaymentServiceImpl</div>
+        <pre><code><span class="kw">return</span> paymentRepository.findByOrderId(orderId)
     .map(<span class="kw">this</span>::toPayment)
-    .switchIfEmpty(Mono.defer(
-            () -&gt; chargeAndPersist(payment)));</code></pre>
-      <p class="small muted">If the payment row exists, the service returns it without charging. A unique `order_id` backs the check. Two overlapping deliveries can still both call the processor before either inserts; serialize per order or enforce idempotency at the processor.</p>
-    </div>
-  </div>
-  <h3 style="margin-top:14px">The transaction boundary</h3>
-  <svg viewBox="0 0 760 245" class="diagram" role="img" aria-label="Kafka transaction boundary versus external systems">
-    <defs><marker id="boundaryArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#c97b3f"/></marker></defs>
-    <rect class="svg-box-hot" x="20" y="35" width="400" height="160" rx="14"/>
-    <text class="svg-label" x="220" y="62" text-anchor="middle">Kafka transaction</text>
-    <text class="svg-small" x="220" y="82" text-anchor="middle">read_committed · receiveExactlyOnce</text>
-    <rect class="svg-topic" x="50" y="105" width="130" height="55" rx="9"/><text class="svg-small" x="115" y="137" text-anchor="middle">input offsets</text>
-    <rect class="svg-topic" x="215" y="105" width="175" height="55" rx="9"/><text class="svg-small" x="302" y="137" text-anchor="middle">outgoing events</text>
-    <line class="svg-arrow" x1="180" y1="132" x2="205" y2="132" marker-end="url(#boundaryArrow)"/>
-    <rect class="svg-box" x="500" y="30" width="230" height="70" rx="12"/>
-    <text class="svg-label" x="615" y="58" text-anchor="middle">R2DBC writes</text>
-    <text class="svg-small" x="615" y="79" text-anchor="middle">stock · reservations · payments</text>
-    <rect class="svg-box" x="500" y="135" width="230" height="70" rx="12"/>
-    <text class="svg-label" x="615" y="163" text-anchor="middle">External calls</text>
-    <text class="svg-small" x="615" y="184" text-anchor="middle">card processor · HTTP APIs</text>
-    <line class="svg-arrow-muted" x1="420" y1="105" x2="490" y2="75" marker-end="url(#boundaryArrow)"/>
-    <line class="svg-arrow-muted" x1="420" y1="140" x2="490" y2="160" marker-end="url(#boundaryArrow)"/>
-    <text class="svg-tiny" x="380" y="232" text-anchor="middle">Atomic together: consumed offsets + outgoing Kafka records. Not atomic: your database and the outside world.</text>
-  </svg>
-  <div class="page-foot"><span>Saga Orchestration</span><span class="num">07</span></div>
-</section>
+    .switchIfEmpty(Mono.defer(() -&gt;
+        chargeAndPersist(payment)));</code></pre>
+        <p class="tiny muted">Reservation stock changes and their dedupe row commit in one R2DBC transaction. Payment dedupe is also DB-backed; the external charge is a separate boundary.</p>
+      </div>
 
-<!-- 08 RELIABILITY -->
-<section class="page">
-  <div class="page-head"><span class="kicker">06 · Reliability</span><span>Failure is an input</span></div>
-  <div class="eyebrow">Reliability</div>
-  <h2>Design for the retry,<br>not just the request.</h2>
-  <p class="lede">The happy path is the demo. The retry path is the system. Decide what happens when a record is malformed, a participant is down, or a batch is replayed.</p>
-  <table>
-    <tr><th>Failure</th><th>What the implementation does</th><th>What to watch</th></tr>
-    <tr><td>Malformed / unsupported payload</td><td>DLQ envelope; orders keeps headers</td><td>DLQ rate and payload diagnosis</td></tr>
-    <tr><td>Orders: database / Kafka error</td><td>Abort transaction; retry on a fixed delay</td><td>Retry count and consumer lag</td></tr>
-    <tr><td>Products: reservation error</td><td>`ProductReservationFailedEvent`; order rejected</td><td>Failure reason and stock consistency</td></tr>
-    <tr><td>Payments: processor unavailable / 4xx / 5xx / 429</td><td>`PaymentFailedEvent`; stock released, order rejected</td><td>Processor health and failure mix</td></tr>
-    <tr><td>Payments: unexpected error</td><td>Abort transaction; retry on a fixed delay</td><td>Retries and missing payment rows</td></tr>
-    <tr><td>Duplicate delivery</td><td>Reservation/history checks; payment dedupe is DB-backed</td><td>Duplicate charges and no-op counts</td></tr>
-    <tr><td>Permanent order data error</td><td>DLQ; transient errors retry</td><td>DLQ depth and age</td></tr>
-    <tr><td>Slow participant</td><td>Read timeouts and bounded batches</td><td>p95/p99 latency, timeouts</td></tr>
-  </table>
-  <p class="small muted">The three consumers use a fixed one-second delay with no retry limit in this demo. Production should add bounded retries, backoff and alerting.</p>
-  <div class="grid-2">
-    <div class="card">
-      <h3>Bound the blast radius</h3>
-      <p class="small muted">`max.poll.records: 10` keeps a transaction batch small. `transaction.timeout.ms: 300000` gives the work room to finish. A stable transactional id lets a restarted instance recover or fence prior work.</p>
-      <div class="rule"></div>
-      <p class="small muted">In a multi-instance deployment, derive transactional ids per instance or partition. One fixed id is a single-instance simplification, not a scaling strategy.</p>
-    </div>
-    <div class="card">
-      <h3>Keep failures observable</h3>
-      <p class="small muted">A DLQ is not a solution until someone watches it. Include topic, partition, offset, key, value and headers. Preserve the original bytes where possible so the record can be replayed.</p>
-      <div class="rule"></div>
-      <p class="small muted">Log why a record failed. “Unsupported payload” and “deserialization failed” are different operational problems.</p>
-    </div>
-  </div>
-  <div class="page-foot"><span>Saga Orchestration</span><span class="num">08</span></div>
-</section>
+      <div class="section">
+        <h2><span class="n">09</span>Logical dispatch map</h2>
+        <table>
+          <tr><th>Status</th><th>Fact</th><th>Next action</th><th>Result</th></tr>
+          <tr><td>CREATED</td><td>ProductReserved</td><td>ProcessPaymentCommand</td><td>Payment in flight</td></tr>
+          <tr><td>CREATED</td><td>PaymentProcessed</td><td>ApproveOrderCommand</td><td>APPROVED</td></tr>
+          <tr><td>CREATED</td><td>PaymentFailed</td><td>Cancel reservation</td><td>Compensating</td></tr>
+          <tr><td>CREATED</td><td>ReservationCancelled / Failed</td><td>RejectOrderCommand</td><td>REJECTED</td></tr>
+        </table>
+        <p class="tiny muted">Dispatch is by payload type, not a guarded state machine. Persisted status remains CREATED until approval or rejection; history records the orchestrator’s decisions.</p>
+      </div>
 
-<!-- 09 ORCHESTRATION VS CHOREOGRAPHY -->
-<section class="page">
-  <div class="page-head"><span class="kicker">07 · Design choice</span><span>Orchestration vs choreography</span></div>
-  <div class="eyebrow">Design choice</div>
-  <h2>Who knows the<br>whole story?</h2>
-  <p class="lede">Both patterns implement a saga. The difference is where the workflow knowledge lives.</p>
-  <div class="grid-2">
-    <div class="card accent-border">
-      <h3>Orchestration</h3>
-      <svg viewBox="0 0 340 190" class="diagram" role="img" aria-label="Orchestration diagram">
-        <defs><marker id="orchArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#c97b3f"/></marker></defs>
-        <rect class="svg-box-hot" x="105" y="12" width="130" height="42" rx="9"/><text class="svg-small" x="170" y="38" text-anchor="middle">Orchestrator</text>
-        <rect class="svg-box" x="10" y="120" width="90" height="40" rx="8"/><text class="svg-small" x="55" y="145" text-anchor="middle">Products</text>
-        <rect class="svg-box" x="125" y="120" width="90" height="40" rx="8"/><text class="svg-small" x="170" y="145" text-anchor="middle">Payments</text>
-        <rect class="svg-box" x="240" y="120" width="90" height="40" rx="8"/><text class="svg-small" x="285" y="145" text-anchor="middle">Orders</text>
-        <line class="svg-arrow" x1="145" y1="54" x2="65" y2="110" marker-end="url(#orchArrow)"/>
-        <line class="svg-arrow" x1="170" y1="54" x2="170" y2="110" marker-end="url(#orchArrow)"/>
-        <line class="svg-arrow" x1="195" y1="54" x2="275" y2="110" marker-end="url(#orchArrow)"/>
-      </svg>
-      <p class="small muted">One component decides the next step. The workflow is visible in one place, which makes it easier to reason about and monitor.</p>
-    </div>
-    <div class="card">
-      <h3>Choreography</h3>
-      <svg viewBox="0 0 340 190" class="diagram" role="img" aria-label="Choreography diagram">
-        <defs><marker id="chorArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#746d65"/></marker></defs>
-        <rect class="svg-box" x="15" y="25" width="90" height="40" rx="8"/><text class="svg-small" x="60" y="50" text-anchor="middle">Orders</text>
-        <rect class="svg-box" x="235" y="25" width="90" height="40" rx="8"/><text class="svg-small" x="280" y="50" text-anchor="middle">Products</text>
-        <rect class="svg-box" x="125" y="120" width="90" height="40" rx="8"/><text class="svg-small" x="170" y="145" text-anchor="middle">Payments</text>
-        <line class="svg-arrow-muted" x1="105" y1="50" x2="225" y2="50" marker-end="url(#chorArrow)"/>
-        <line class="svg-arrow-muted" x1="270" y1="65" x2="200" y2="115" marker-end="url(#chorArrow)"/>
-        <line class="svg-arrow-muted" x1="140" y1="120" x2="70" y2="72" marker-end="url(#chorArrow)"/>
-      </svg>
-      <p class="small muted">Each service reacts to events. The workflow emerges from those reactions, which can be elegant for small flows and hard to see for large ones.</p>
-    </div>
-  </div>
-  <table>
-    <tr><th>Question</th><th>Orchestration</th><th>Choreography</th></tr>
-    <tr><td>Where is the workflow?</td><td>In the orchestrator</td><td>Across consumers</td></tr>
-    <tr><td>Adding a step</td><td>Change the orchestrator</td><td>Add/change event handlers</td></tr>
-    <tr><td>Operational visibility</td><td>Usually simpler: one state machine</td><td>Usually harder: trace the chain</td></tr>
-    <tr><td>Coupling</td><td>Participants depend on the orchestrator’s contract</td><td>Participants depend on event contracts</td></tr>
-    <tr><td>Best fit</td><td>Multi-step, long-running, compensations</td><td>Short flows with few participants</td></tr>
-  </table>
-  <div class="quote">Use orchestration when the workflow is a product capability, not an implementation detail.</div>
-  <div class="callout"><div class="label">In this repository</div><p class="small">`OrdersKafkaConsumer` is the orchestration point. Products and payments remain useful services with clear contracts; they do not import the order workflow.</p></div>
-  <div class="page-foot"><span>Saga Orchestration</span><span class="num">09</span></div>
-</section>
+      <div class="section">
+        <h2><span class="n">10</span>Reliability &amp; verification</h2>
+        <ul class="small">
+          <li><strong>Kafka atomicity:</strong> offsets + outgoing records commit together. R2DBC writes and external calls do not.</li>
+          <li><strong>Idempotency:</strong> reservation rows, history uniqueness and payment order ids make replay safer.</li>
+          <li><strong>DLQs:</strong> malformed and unsupported records are not silently dropped; orders keeps headers.</li>
+          <li><strong>Timeouts:</strong> 2s connect / 5s read for the card processor; batches capped at 10 records.</li>
+          <li><strong>Tests:</strong> unit dispatch/idempotency tests plus Testcontainers Kafka + R2DBC integration tests. A full multi-service HTTP journey still needs a dedicated environment.</li>
+        </ul>
+      </div>
 
-<!-- 10 TESTING -->
-<section class="page">
-  <div class="page-head"><span class="kicker">08 · Verification</span><span>Testing and observability</span></div>
-  <div class="eyebrow">Verification</div>
-  <h2>Test the failure,<br>not just the flow.</h2>
-  <p class="lede">A saga test suite should prove what happens when a participant says no, a message repeats, and the transaction boundary behaves badly.</p>
-  <div class="grid-3">
-    <div class="card"><h4>Unit</h4><p class="small muted">Dispatch decisions, compensation commands, idempotent reservation/payment logic, retry filters and DLQ payloads.</p></div>
-    <div class="card"><h4>Integration</h4><p class="small muted">Real Kafka and R2DBC, `read_committed` consumers, transaction commit/abort and concurrent order publication.</p></div>
-    <div class="card"><h4>System</h4><p class="small muted">Kill a service mid-saga. Replay a batch. Send malformed JSON. Verify the final state and the DLQ.</p></div>
-  </div>
-  <h3 style="margin-top:14px">What the repository covers</h3>
-  <table>
-    <tr><th>Layer</th><th>Examples</th><th>Confidence it gives</th></tr>
-    <tr><td>Service logic</td><td>`ProductServiceImplTest`, `PaymentServiceImplTest`</td><td>Reservation, cancellation and idempotency</td></tr>
-    <tr><td>Consumer dispatch</td><td>`OrdersKafkaConsumerTest`, `ProductsCommandsConsumerTest`</td><td>Correct command/event for each input</td></tr>
-    <tr><td>Transaction lifecycle</td><td>`OrdersKafkaConsumerTest` transaction tests</td><td>Commit on success; abort on transient failure</td></tr>
-    <tr><td>Service integration</td><td>`OrderServiceImplIT`, `PaymentsCommandsHandlerIT`, `ProductCommandsHandlerIT`</td><td>Real Kafka + R2DBC; a multi-service HTTP journey still needs a dedicated environment</td></tr>
-  </table>
-  <h3 style="margin-top:14px">What to measure in production</h3>
-  <div class="stat-row">
-    <div class="stat"><div class="value">p95</div><div class="label">Saga duration</div></div>
-    <div class="stat"><div class="value">%</div><div class="label">Compensations</div></div>
-    <div class="stat"><div class="value">DLQ</div><div class="label">Depth + age</div></div>
-    <div class="stat"><div class="value">Lag</div><div class="label">Consumer delay</div></div>
-  </div>
-  <div class="grid-2">
-    <div class="card">
-      <h3>Business signals</h3>
-      <ul class="small muted">
-        <li>Orders stuck in CREATED beyond a threshold</li>
-        <li>Payment failure and rejection rates</li>
-        <li>Reservation conflicts and retries</li>
-        <li>Time from order creation to approval</li>
-      </ul>
-    </div>
-    <div class="card">
-      <h3>Infrastructure signals</h3>
-      <ul class="small muted">
-        <li>Consumer lag and rebalances</li>
-        <li>Kafka transaction aborts and timeouts</li>
-        <li>DLQ arrival rate and oldest message age</li>
-        <li>HTTP/R2DBC latency and error rates</li>
-      </ul>
-    </div>
-  </div>
-  <div class="page-foot"><span>Saga Orchestration</span><span class="num">10</span></div>
-</section>
+      <div class="section">
+        <h2><span class="n">11</span>Before production</h2>
+        <div class="grid-2">
+          <div>
+            <p class="tiny"><strong>Correctness</strong></p>
+            <ul class="tiny muted">
+              <li>Processor idempotency keys or charge reconciliation</li>
+              <li>Per-instance / per-partition transactional ids</li>
+              <li>Bounded retries and versioned message contracts</li>
+            </ul>
+          </div>
+          <div>
+            <p class="tiny"><strong>Operations</strong></p>
+            <ul class="tiny muted">
+              <li>Persistent DB + migrations + backups</li>
+              <li>DLQ monitoring, replay and tracing</li>
+              <li>AuthN/Z, TLS, secrets, alerts and load tests</li>
+            </ul>
+          </div>
+        </div>
+      </div>
 
-<!-- 11 PRODUCTION CHECKLIST -->
-<section class="page">
-  <div class="page-head"><span class="kicker">09 · Production checklist</span><span>Before the real traffic</span></div>
-  <div class="eyebrow">Production checklist</div>
-  <h2>The demo is a start.<br>Not the finish.</h2>
-  <p class="lede">This repository demonstrates the architecture. Production adds operational, security and data-lifecycle concerns that a local demo cannot prove.</p>
-  <div class="grid-2">
-    <div>
-      <h3 class="accent">Correctness</h3>
-      <ul class="small muted">
-        <li>Use stable idempotency keys understood by the payment processor.</li>
-        <li>Add an outbox or reconcile uncertain external charges.</li>
-        <li>Make every consumer idempotent, including compensation.</li>
-        <li>Define per-instance or per-partition transactional IDs.</li>
-        <li>Version message contracts and test backwards compatibility.</li>
-      </ul>
-      <h3 class="accent" style="margin-top:14px">Data</h3>
-      <ul class="small muted">
-        <li>Replace in-memory H2 with a persistent database.</li>
-        <li>Manage schema with versioned migrations.</li>
-        <li>Add retention and archival for order history and DLQs.</li>
-        <li>Back up and test restore procedures.</li>
-      </ul>
-    </div>
-    <div>
-      <h3 class="accent">Operations</h3>
-      <ul class="small muted">
-        <li>Alert on stuck sagas, DLQ depth and compensation rate.</li>
-        <li>Trace one order across HTTP, Kafka and R2DBC.</li>
-        <li>Add health checks, graceful shutdown and capacity limits.</li>
-        <li>Test broker, database and participant outages.</li>
-        <li>Document replay and manual intervention procedures.</li>
-      </ul>
-      <h3 class="accent" style="margin-top:14px">Security</h3>
-      <ul class="small muted">
-        <li>Authenticate callers and authorize order access.</li>
-        <li>Use TLS and managed secrets for Kafka, databases and APIs.</li>
-        <li>Never log card data, tokens or unnecessary personal data.</li>
-        <li>Validate and bound every external payload.</li>
-      </ul>
-    </div>
-  </div>
-  <div class="callout warning"><div class="label">The payment boundary</div><p class="small">The reference implementation is explicit about one gap: a charge can succeed before its payment row is saved. A retry after that crash can charge again. A production system needs a processor idempotency key or a reconciliation process; an outbox alone cannot make an external HTTP call atomic.</p></div>
-  <h3 style="margin-top:14px">When a saga is the wrong tool</h3>
-  <p class="small muted">If you can keep the transaction in one database, do that. If you need a single, instantaneous, globally consistent answer, use a system designed for it. Sagas are for business processes that can tolerate intermediate states—and for teams willing to operate them.</p>
-  <div class="page-foot"><span>Saga Orchestration</span><span class="num">11</span></div>
-</section>
+      <div class="callout success">
+        <div class="label">The short version</div>
+        <p class="tiny">Split the transaction. Publish facts. Compensate deliberately. Make retries safe. Measure the business outcome.</p>
+      </div>
+    </section>
+  </main>
 
-<!-- 12 TAKEAWAYS -->
-<section class="page">
-  <div class="page-head"><span class="kicker">10 · Takeaways</span><span>The mental model</span></div>
-  <div class="eyebrow">The mental model</div>
-  <h2>Keep the story<br>in one place.</h2>
-  <p class="lede">A good saga is not a clever framework. It is a clear business story with explicit failure paths, durable state and messages that mean something.</p>
-  <div class="stat-row">
-    <div class="stat"><div class="value">01</div><div class="label">Local transactions</div></div>
-    <div class="stat"><div class="value">02</div><div class="label">Compensating actions</div></div>
-    <div class="stat"><div class="value">03</div><div class="label">Idempotent consumers</div></div>
-    <div class="stat"><div class="value">04</div><div class="label">Observable outcomes</div></div>
-  </div>
-  <div class="rule"></div>
-  <div class="two-col">
-    <p><strong>Start with the business invariant.</strong> “Never charge without reserving stock” is more useful than “use Kafka.” The invariant tells you the order of the steps and what must be compensated.</p>
-    <p><strong>Make the orchestrator boring.</strong> It should decide the next command, not implement the participants’ business logic. If it knows how to charge a card, the boundary is wrong.</p>
-    <p><strong>Treat events as facts.</strong> `ProductReservedEvent` means stock is reserved. Commands such as `ReserveProductCommand` express intent. The distinction keeps the design honest.</p>
-    <p><strong>Assume duplicates.</strong> Design every handler so that seeing the same command twice is safe. The database constraint is the last line of defense, not the first.</p>
-    <p><strong>Write the failure path first.</strong> A happy-path demo is easy. The quality of a saga is visible in what happens when the second step fails after the first one succeeded.</p>
-    <p><strong>Keep the user informed.</strong> Order history is a product feature, not just an operational log. “Order rejected” is better than a spinner that never ends; events and logs explain the compensation behind it.</p>
-  </div>
-  <div class="callout success">
-    <div class="label">The short version</div>
-    <p>Split the transaction. Publish facts. Compensate deliberately. Make retries safe. Measure the business outcome.</p>
-  </div>
-  <h3 style="margin-top:16px">Further reading</h3>
-  <table>
-    <tr><th>Topic</th><th>Where to go</th></tr>
-    <tr><td>Saga pattern</td><td>Chris Richardson, <em>Microservices Patterns</em>; microservices.io pattern catalog</td></tr>
-    <tr><td>Kafka transactions</td><td>Apache Kafka documentation: transactions, idempotent producer, consumer isolation</td></tr>
-    <tr><td>Reactive streams</td><td>Project Reactor reference guide; reactor-kafka documentation</td></tr>
-    <tr><td>Data consistency</td><td>Pat Helland’s writing on distributed data and eventual consistency</td></tr>
-  </table>
-  <div class="rule"></div>
-  <div class="page-foot"><span>Saga Orchestration · A Practical Field Guide</span><span class="num">12</span></div>
-</section>
-
+  <footer class="footer">
+    <span>Saga Orchestration · One-page field guide · 2026</span>
+    <span>github.com/isinghayush007/kafka-saga-orchestration</span>
+  </footer>
+</div>
 </body>
 </html>
