@@ -8,7 +8,12 @@ services by exchanging commands and events over Kafka, with compensating actions
 
 ## Architecture guide
 
-**[Read the Saga Orchestration field guide (PDF)](docs/saga-orchestration-guide.pdf)** · [HTML source](docs/saga-orchestration-guide.html)
+**[Read the guide: Saga Orchestration](docs/saga-orchestration.md)** — a chapter-style walkthrough of
+why distributed transactions are hard, how a saga splits them into local transactions and
+compensations, and how the flow in this repository works. It also ships as an
+[HTML edition](docs/saga-orchestration.html) set in the same type as the field guide.
+
+**[One-page field guide (PDF)](docs/saga-orchestration-guide.pdf)** · [HTML source](docs/saga-orchestration-guide.html)
 
 A one-page visual walkthrough of the design: high-level architecture, happy-path and compensation
 sequence diagrams, the orchestrator dispatch map, code flow, idempotency and retry boundaries,
