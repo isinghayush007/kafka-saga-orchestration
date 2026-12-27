@@ -92,7 +92,7 @@ including compensating commands when a step fails downstream.
   events (`PaymentFailedEvent`, `ProductReservationFailedEvent`,
   `ProductReservationCancelledEvent`). One residual case remains: a payment charge can succeed
   before its DB row is saved, so a retry after that crash can charge again unless the processor
-  supports an idempotency key or an outbox is introduced.
+  supports a stable idempotency key or charge attempts are reconciled with the processor.
 
 ## Running locally
 
