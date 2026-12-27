@@ -6,6 +6,14 @@ An `orders-service` orchestrator drives a distributed "place order" workflow acr
 services by exchanging commands and events over Kafka, with compensating actions on failure
 (insufficient stock, declined payment).
 
+## Architecture guide
+
+**[Read the Saga Orchestration field guide (PDF)](docs/saga-orchestration-guide.pdf)** · [HTML source](docs/saga-orchestration-guide.html)
+
+A 12-page visual walkthrough of the design: high-level architecture, happy-path and compensation
+sequence diagrams, the orchestrator state machine, code flow, idempotency and retry boundaries,
+and a production checklist.
+
 ## Services
 
 | Service | Port | Responsibility |
