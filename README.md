@@ -88,9 +88,11 @@ including compensating commands when a step fails downstream.
   `OrderServiceImpl.placeOrder()` path, because there is no consumer offset to tie it to. Saga
   consumers use their own transactional producer.
 - The DB write and the Kafka produce inside a consumer are **not** chained into one atomic
-  transaction. Any rare divergence is handled the idiomatic saga way: via compensating events
-  (`PaymentFailedEvent`, `ProductReservationFailedEvent`, `ProductReservationCancelledEvent`) and
-  idempotency checks in the consumers.
+  transaction. Consumer retries use idempotency checks, and business failures use compensating
+  events (`PaymentFailedEvent`, `ProductReservationFailedEvent`,
+  `ProductReservationCancelledEvent`). One residual case remains: a payment charge can succeed
+  before its DB row is saved, so a retry after that crash can charge again unless the processor
+  supports a stable idempotency key or charge attempts are reconciled with the processor.
 
 ## Running locally
 
